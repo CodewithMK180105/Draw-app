@@ -7,20 +7,34 @@ import { prismaClient } from '@repo/db/client';
 
 const app = express();
 
-app.post('/signup', (req, res)=>{
+app.post('/signup', async (req, res)=>{
 
-    const data=CreateUserSchema.safeParse(req.body);
+    const parsedData=CreateUserSchema.safeParse(req.body);
 
-    if(!data.success){
+    if(!parsedData.success){
         res.json({
             message: "Invalid inputs",
         });
         return;
     }
 
-    res.json({
-        userId: "123"
-    })
+    try {
+        prismaClient.user.create({
+            data: {
+                email: parsedData.data.username,
+                password: parsedData.data.password,
+                name: parsedData.data.name
+            }
+        });
+    
+        res.json({
+            userId: "123"
+        });
+    } catch (error) {
+        res.status(411).json({
+            message: "Error in Creating a user"
+        });
+    }
 })
 
 app.post('/signin', (req, res)=>{
