@@ -7,3 +7,5 @@ CREATE TABLE IF NOT EXISTS km_boards (
  scene jsonb NOT NULL DEFAULT '{}', files jsonb NOT NULL DEFAULT '{}',
  updated timestamptz DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS km_google_accounts (id uuid PRIMARY KEY, subject text UNIQUE NOT NULL);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { io } from "socket.io-client";
 import Canvas from "./canvas";
 const socket = io(process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001", {
@@ -19,11 +19,60 @@ export function request(action, data = {}) {
       ),
   );
 }
+function GoogleLogin({ login }) {
+  const host = useRef(null);
+  const [message, setMessage] = useState("Loading Google sign-in…");
+  useEffect(() => {
+    let active = true;
+    const script = document.createElement("script");
+    request("config")
+      .then(({ clientId }) => {
+        if (!active) return;
+        if (!clientId)
+          return setMessage(
+            "Google sign-in requires GOOGLE_CLIENT_ID in the server environment.",
+          );
+        script.src = "https://accounts.google.com/gsi/client";
+        script.onload = () => {
+          if (!active) return;
+          setMessage("");
+          const google = window.google.accounts.id;
+          google.initialize({
+            client_id: clientId,
+            callback: ({ credential }) => login("google", { credential }),
+          });
+          google.renderButton(host.current, {
+            type: "standard",
+            size: "large",
+            text: "continue_with",
+            shape: "pill",
+          });
+        };
+        script.onerror = () =>
+          setMessage(
+            "Google could not load. Check your connection and reload.",
+          );
+        document.head.append(script);
+      })
+      .catch((e) => setMessage(e.message));
+    return () => {
+      active = false;
+      script.remove();
+    };
+  }, []);
+  return (
+    <form onSubmit={(e) => e.preventDefault()}>
+      <h2>Open your workspace</h2>
+      <p>Sign in or create an account with Google.</p>
+      <div ref={host} />
+      {message && <p role="status">{message}</p>}
+    </form>
+  );
+}
 export default function Workspace() {
   const [account, setAccount] = useState(null),
     [board, setBoard] = useState(null),
     [error, setError] = useState(""),
-    [signup, setSignup] = useState(false),
     [dark, setDark] = useState(localStorage.theme === "dark");
   function attempt(fn) {
     setError("");
@@ -35,12 +84,16 @@ export default function Workspace() {
       const params = new URLSearchParams(location.hash.slice(1));
       const id = params.get("id"),
         key = params.get("key");
-      if (!localStorage.kmn && key) localStorage.kmn = await request("guest");
+
       if (!localStorage.kmn) return;
       try {
         setAccount(await request("list"));
       } catch (e) {
-        if (e.message.startsWith("Session")) delete localStorage.kmn;
+        if (e.message.startsWith("Session")) {
+          delete localStorage.kmn;
+          setAccount(null);
+          return;
+        }
         throw e;
       }
       if (id) setBoard({ ...(await request("open", { id, key })), id, key });
@@ -225,12 +278,6 @@ export default function Workspace() {
               {!account.boards.length && (
                 <p>Your workspace is empty. Create a board to start drawing.</p>
               )}
-              {account.name.startsWith("Guest ") && (
-                <p>
-                  Guest boards are accessible with this browser session for
-                  seven days. Export before signing out.
-                </p>
-              )}
             </section>
           ) : (
             <section className="entry">
@@ -242,39 +289,7 @@ export default function Workspace() {
                 </h1>
                 <p>Sketch diagrams, write notes and explore code together.</p>
               </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  login(
-                    signup ? "signup" : "signin",
-                    Object.fromEntries(new FormData(e.currentTarget)),
-                  );
-                }}
-              >
-                <h2>{signup ? "Create account" : "Welcome back"}</h2>
-                <label>
-                  Email
-                  <input name="email" type="email" required />
-                </label>
-                <label>
-                  Password
-                  <input
-                    type="password"
-                    name="password"
-                    required
-                    minLength={8}
-                  />
-                </label>
-                <button className="primary">
-                  {signup ? "Sign up" : "Sign in"}
-                </button>
-                <button type="button" onClick={() => setSignup(!signup)}>
-                  {signup ? "Use existing account" : "Create an account"}
-                </button>
-                <button type="button" onClick={() => login("guest")}>
-                  Continue as guest →
-                </button>
-              </form>
+              <GoogleLogin login={login} />
             </section>
           )}
         </>

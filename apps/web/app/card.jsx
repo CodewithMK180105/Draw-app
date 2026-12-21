@@ -1,3 +1,22 @@
+import Choice from "./choice";
+import CodeMirror from "@uiw/react-codemirror";
+import { javascript } from "@codemirror/lang-javascript";
+import { cpp } from "@codemirror/lang-cpp";
+import { go } from "@codemirror/lang-go";
+import { java } from "@codemirror/lang-java";
+import { python } from "@codemirror/lang-python";
+import { indentUnit } from "@codemirror/language";
+import { EditorState } from "@codemirror/state";
+const languages = { javascript, cpp, java, python, go };
+const labels = {
+  Note: "Note",
+  Markdown: "Markdown",
+  cpp: "C++",
+  java: "Java",
+  python: "Python",
+  go: "Go",
+  javascript: "JavaScript",
+};
 import { useRef, useState } from "react";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
@@ -7,7 +26,7 @@ import { toPng } from "html-to-image";
 export default function Card({ initial, close, insert, renderOnly }) {
   const [data, set] = useState({
     text: "",
-    size: 18,
+    size: languages[initial.lang] ? 15 : 18,
     color: "#24253c",
     font: "Arial",
     weight: 400,
@@ -16,7 +35,21 @@ export default function Card({ initial, close, insert, renderOnly }) {
   });
   const input = useRef(null),
     preview = useRef(null);
-  const { text, lang, size, color, font, weight, marks } = data;
+  const {
+    text,
+    lang,
+    size,
+    color,
+    font,
+    weight,
+    marks,
+    spaces = 4,
+    codeFont = "Consolas",
+  } = data;
+  const code = Object.hasOwn(languages, lang);
+  const face = code ? codeFont + ", monospace" : font;
+  const [error, setError] = useState("");
+
   function field(key, value) {
     set({ ...data, [key]: value });
   }
@@ -45,10 +78,11 @@ export default function Card({ initial, close, insert, renderOnly }) {
   }
   const content = (
     <div
-      className="preview"
+      className={code ? "preview snippet" : "preview"}
       ref={preview}
       style={{
-        fontFamily: font,
+        fontFamily: face,
+        tabSize: spaces,
         fontSize: size,
         color,
         fontWeight: data.fontWeight || weight,
@@ -65,7 +99,7 @@ export default function Card({ initial, close, insert, renderOnly }) {
         </Markdown>
       ) : (
         <>
-          <small>{lang}</small>
+          <small>{labels[lang]}</small>
           <pre
             dangerouslySetInnerHTML={{
               __html: hljs.highlight(text, { language: lang }).value,
@@ -80,19 +114,13 @@ export default function Card({ initial, close, insert, renderOnly }) {
     <div className="veil">
       <section className="cardEditor">
         <div className="row">
-          <select value={lang} onChange={(e) => field("lang", e.target.value)}>
-            {[
-              "Note",
-              "Markdown",
-              "cpp",
-              "java",
-              "python",
-              "go",
-              "javascript",
-            ].map((l) => (
-              <option key={l}>{l}</option>
-            ))}
-          </select>
+          <Choice
+            label="Language"
+            value={lang}
+            options={labels}
+            change={(v) => field("lang", v)}
+          />
+          <span style={{ flex: 1 }} />
           <button onClick={close}>Cancel</button>
           <button
             className="primary"
@@ -111,41 +139,65 @@ export default function Card({ initial, close, insert, renderOnly }) {
                   },
                 );
               } catch (e) {
-                alert(e.message);
+                setError(e.message);
               }
             }}
           >
             Save card
           </button>
         </div>
+        <div className="row">
+          <Choice
+            label="Font"
+            value={code ? codeFont : font}
+            change={(v) => field(code ? "codeFont" : "font", v)}
+            options={Object.fromEntries(
+              (code
+                ? ["Consolas", "Courier New", "Lucida Console", "monospace"]
+                : [
+                    "Arial",
+                    "Georgia",
+                    "Courier New",
+                    "Verdana",
+                    "Times New Roman",
+                  ]
+              ).map((v) => [v, v]),
+            )}
+          />
+          <Choice
+            label="Weight"
+            value={weight}
+            options={{
+              300: "Light",
+              400: "Regular",
+              500: "Medium",
+              600: "Semibold",
+              700: "Bold",
+              900: "Black",
+            }}
+            change={(v) =>
+              set({ ...data, weight: Number(v), fontWeight: undefined })
+            }
+          />
+          <input
+            aria-label="Size"
+            type="number"
+            min="8"
+            max="96"
+            value={size}
+            onChange={(e) => field("size", Number(e.target.value))}
+          />
+          {code && (
+            <Choice
+              label="Indentation"
+              value={spaces}
+              options={{ 2: "2 spaces", 4: "4 spaces", 8: "8 spaces" }}
+              change={(v) => field("spaces", Number(v))}
+            />
+          )}
+        </div>
         {lang === "Note" && (
           <div className="row">
-            <select
-              aria-label="Font"
-              value={font}
-              onChange={(e) => field("font", e.target.value)}
-            >
-              {["Arial", "Georgia", "Courier New", "Verdana"].map((f) => (
-                <option key={f}>{f}</option>
-              ))}
-            </select>
-            <input
-              aria-label="Size"
-              type="number"
-              min="8"
-              max="96"
-              value={size}
-              onChange={(e) => field("size", Number(e.target.value))}
-            />
-            <select
-              aria-label="Weight"
-              value={weight}
-              onChange={(e) => field("weight", Number(e.target.value))}
-            >
-              {[300, 400, 500, 600, 700, 900].map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
             <label>
               Ink{" "}
               <input
@@ -186,14 +238,40 @@ export default function Card({ initial, close, insert, renderOnly }) {
             </button>
           </div>
         )}
-        <textarea
-          ref={input}
-          autoFocus
-          value={text}
-          placeholder="Write or paste here…"
-          onChange={(e) => field("text", e.target.value)}
-        />
-        {content}{" "}
+        {error && <p role="alert">{error}</p>}
+        {code ? (
+          <div
+            className="source"
+            style={{
+              "--face": face,
+              "--size": size + "px",
+              "--weight": weight,
+            }}
+          >
+            <CodeMirror
+              autoFocus
+              value={text}
+              theme={document.querySelector(".km.night") ? "dark" : "light"}
+              minHeight="220px"
+              maxHeight="52vh"
+              extensions={[
+                languages[lang](),
+                EditorState.tabSize.of(spaces),
+                indentUnit.of(" ".repeat(spaces)),
+              ]}
+              onChange={(v) => field("text", v)}
+            />
+          </div>
+        ) : (
+          <textarea
+            ref={input}
+            autoFocus
+            value={text}
+            placeholder="Write or paste here…"
+            onChange={(e) => field("text", e.target.value)}
+          />
+        )}
+        {code ? <div className="capture">{content}</div> : content}
       </section>
     </div>
   );

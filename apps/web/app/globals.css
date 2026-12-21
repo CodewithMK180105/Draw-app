@@ -213,3 +213,129 @@ body {
 .home form button:disabled {
   opacity: 0.6;
 }
+.km .choice {
+  display: inline-flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 100px;
+  font: 500 14px var(--font-geist-sans);
+  box-shadow: 0 1px 2px #18204509;
+}
+.choice:focus-visible,
+.choice[data-state="open"] {
+  outline: 3px solid #8372fa44;
+}
+.options {
+  position: relative;
+  z-index: 10000;
+  padding: 5px;
+  min-width: max(156px, var(--radix-select-trigger-width));
+  max-height: var(--radix-select-content-available-height);
+  border-radius: 13px;
+  background: white;
+  color: #21233c;
+  border: 1px solid #8380ab40;
+  box-shadow: 0 12px 38px #17143426;
+  font: 500 14px system-ui;
+}
+.options.dim {
+  background: #292939;
+  color: white;
+}
+.options [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  outline: none;
+}
+.options [data-state="checked"] {
+  color: #7156f6;
+  font-weight: 650;
+}
+.options [data-highlighted] {
+  background: #8c77ff24;
+}
+.source {
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.source .cm-scroller,
+.source .cm-content {
+  font-family: var(--face);
+  font-weight: var(--weight);
+  font-size: var(--size);
+  line-height: 1.6;
+}
+.source .cm-content {
+  padding: 12px 0;
+}
+.source .cm-line {
+  padding-left: 10px;
+}
+.cardEditor input[type="number"] {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+  width: 54px;
+}
+.capture {
+  position: fixed;
+  left: -12000px;
+  top: 0;
+  pointer-events: none;
+}
+.preview.snippet {
+  margin: 0;
+  padding: 10px 14px;
+  width: max-content;
+  max-width: 860px;
+  line-height: 1.45;
+  border: 1px solid #dadce9;
+  border-radius: 9px;
+}
+.snippet pre {
+  font: inherit;
+  margin: 4px 0 0;
+}
+.snippet small {
+  font: 600 11px system-ui;
+  letter-spacing: 0.045em;
+  color: #6855c4;
+}
+.km .bar .collaborate {
+  position: sticky;
+  right: 0;
+  box-shadow: 0 0 0 6px var(--paper);
+}
+.bar b {
+  max-width: 18vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+.invite {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.invite b {
+  min-width: 90px;
+}
+.invite input {
+  flex: 1;
+  background: var(--bg);
+  color: inherit;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

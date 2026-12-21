@@ -4,7 +4,7 @@ KeepMyNotes lets students, teachers and developers explain a concept with format
 
 ## Phase 1 user journey
 
-An owner creates a private board from the dashboard, imports Markdown and source files, draws a diagram and pastes an image. An invited guest edits alongside the owner. Both see cursors and changes. Each can undo their own edits. A viewer can inspect the board without changing it. Reopening the board restores saved content. The owner can export a portable copy.
+After Google sign-in, an owner creates a private board from the dashboard, imports Markdown and source files, draws a diagram and pastes an image. An invited Google user edits alongside the owner. Both see cursors and changes. Each can undo their own edits. A viewer can inspect the board without changing it. Reopening the board restores saved content. The owner can export a portable copy.
 
 ## Product boundaries
 

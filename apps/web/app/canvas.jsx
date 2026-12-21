@@ -1,3 +1,4 @@
+import Choice from "./choice";
 import { useState, useRef, useEffect } from "react";
 import {
   Excalidraw,
@@ -26,6 +27,18 @@ export default function Canvas({ board, socket, request, dark, theme }) {
     [status, setStatus] = useState(write ? "Saved" : "View only"),
     [card, setCard] = useState(null),
     [share, setShare] = useState(false);
+  const [people, setPeople] = useState(board.people || []);
+  const [copy, setCopy] = useState("");
+  const [reset, setReset] = useState(false);
+  useEffect(() => {
+    function left(id) {
+      setPeople((prev) => prev.filter((person) => person.id !== id));
+    }
+    socket.on("presence", setPeople).on("departed", left);
+    return () => {
+      socket.off("presence", setPeople).off("departed", left);
+    };
+  }, [socket]);
   const sync = useRef({
     known: new Map(Object.values(board.scene).map((e) => [e.id, stamp(e)])),
     files: new Set(Object.keys(board.files)),
@@ -239,7 +252,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
         update(
           elements().map((e) =>
             e.id === card.id
-              ? newElementWith(e, { ...props, height: (e.width * h) / w })
+              ? newElementWith(e, { ...props, width: w, height: h })
               : e,
           ),
           true,
@@ -351,24 +364,27 @@ export default function Canvas({ board, socket, request, dark, theme }) {
             </label>
           </>
         )}
-        <select
-          aria-label="Export"
+        <Choice
+          label="Export"
           value=""
-          onChange={(e) => saveAs(e.target.value)}
-        >
-          <option disabled value="">
-            Export
-          </option>
-          <option value="kmn">Editable board</option>
-          <option value="png">PNG</option>
-          <option value="pdf">PDF</option>
-        </select>
+          options={{
+            kmn: "Editable board",
+            png: "PNG image",
+            pdf: "PDF document",
+          }}
+          change={saveAs}
+        />
         {theme}
-        {links && (
-          <button className="primary" onClick={() => setShare(true)}>
-            Share
-          </button>
-        )}
+        <button
+          className="primary collaborate"
+          onClick={() => {
+            setReset(false);
+            setCopy("");
+            setShare(true);
+          }}
+        >
+          Collaborate · {people.length}
+        </button>
       </header>
       <div className="stage">
         <Excalidraw
@@ -395,28 +411,62 @@ export default function Canvas({ board, socket, request, dark, theme }) {
       {share && (
         <div className="veil">
           <section>
-            <h2>Share board</h2>
-            <p>Anyone with a link gets its role.</p>
-            {Object.entries(links).map(([role, k]) => (
-              <button
-                key={role}
-                onClick={async () => {
-                  await navigator.clipboard.writeText(
-                    location.origin + "/#id=" + id + "&key=" + k,
+            <h2>Collaborate</h2>
+            <p>
+              Online now ·{" "}
+              {people
+                .map((p) => p.name + (p.id === socket.id ? " (you)" : ""))
+                .join(", ")}
+            </p>
+            {links ? (
+              <>
+                <p>
+                  Send a link to a collaborator. They’ll sign in with Google and
+                  join this board live.
+                </p>
+                {Object.entries(links).map(([role, k]) => {
+                  const url = location.origin + "/#id=" + id + "&key=" + k;
+                  return (
+                    <div key={role} className="invite">
+                      <b>{role === "editor" ? "Can edit" : "View only"}</b>
+                      <input
+                        readOnly
+                        value={url}
+                        aria-label={role + " link"}
+                        onFocus={(e) => e.target.select()}
+                      />
+                      <button
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(url);
+                            setCopy(role);
+                          } catch {
+                            setCopy("manual");
+                          }
+                        }}
+                      >
+                        {copy === role ? "Copied ✓" : "Copy " + role + " link"}
+                      </button>
+                    </div>
                   );
-                  setShare(false);
-                }}
-              >
-                Copy {role} link
-              </button>
-            ))}
-            <button
-              onClick={() => {
-                if (confirm("Invalidate both links?")) call("revoke");
-              }}
-            >
-              Reset links
-            </button>
+                })}
+                {copy === "manual" && (
+                  <p>Select the link and copy it manually.</p>
+                )}
+                <button
+                  onClick={() => (reset ? call("revoke") : setReset(true))}
+                >
+                  {reset ? "Confirm reset of both links" : "Reset links"}
+                </button>
+              </>
+            ) : (
+              <p>
+                {write
+                  ? "You can edit this board."
+                  : "You have view-only access."}{" "}
+                Ask the owner for invitation links.
+              </p>
+            )}
             <button onClick={() => setShare(false)}>Close</button>
           </section>
         </div>

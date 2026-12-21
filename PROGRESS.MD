@@ -4,6 +4,12 @@ Phase 1 is in development. The local build runs. Cloudinary upload access is blo
 
 ## Verification log
 
+- [x] Add Google-only login, reject guest and password access, expose live participants and role links, and add accessible dropdowns.
+- [x] Verify CodeMirror indentation and compact exports for five languages with simulated participants.
+- [ ] Confirm live Google login and two-account sharing with configured OAuth client.
+
+### Earlier checks before Google-only sign-in
+
 - [x] Chrome guest regression with native prompts and confirmations disabled. In-page create, open, rename and delete passed.
 
 - [x] Production web build with TypeScript, ESLint and server syntax checks.
@@ -24,8 +30,7 @@ Phase 1 is in development. The local build runs. Cloudinary upload access is blo
 - [ ] Rotate exposed database credentials and invalidate old signing keys. Remove credential and token comments from source.
 - [ ] Require server configuration at startup and configure Turbo environment forwarding.
 - [ ] Verify a fresh installation and startup of the web and unified API services.
-- [ ] Hash passwords, handle existing plaintext records safely and add session expiry and sign-out.
-- [ ] Implement sign-up, sign-in and scoped guest access.
+- [ ] Define a verified migration for legacy board owners if needed.
 - [x] Add private boards, membership and revocable sharing links. Enforce owner, editor and viewer permissions on the unified Socket.IO service.
 - [ ] Validate socket messages, fix leave and disconnect cleanup and test unauthorized access.
 

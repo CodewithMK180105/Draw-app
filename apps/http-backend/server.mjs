@@ -2,8 +2,9 @@ import { Server } from "socket.io";
 import pg from "pg";
 import { v2 as cloud } from "cloudinary";
 import jwt from "jsonwebtoken";
-import { randomUUID, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
+import { randomUUID } from "node:crypto";
+import { OAuth2Client } from "google-auth-library";
+const google = new OAuth2Client();
 import { readFileSync } from "node:fs";
 const env = process.env;
 for (const key of [
@@ -33,64 +34,68 @@ const io = new Server(3001, {
   maxHttpBufferSize: 8000000,
 });
 console.log("KeepMyNotes API listening on 3001");
-const hash = promisify(scrypt);
+
 const attempts = new Map();
 setInterval(() => attempts.clear(), 60000);
 const sign = (id, name) =>
-  jwt.sign({ id, name }, env.JWT_SECRET, { expiresIn: "7d" });
+  jwt.sign({ id, name, provider: "google" }, env.JWT_SECRET, {
+    expiresIn: "7d",
+  });
 const check = (ok, message = "Access denied") => {
   if (!ok) throw new Error(message, { cause: "public" });
 };
 io.on("connection", (s) => {
   let current;
+  function leave() {
+    if (current) {
+      s.leave(current);
+      io.to(current).emit("departed", s.id);
+    }
+    current = null;
+  }
   s.on("request", async (message, ack) => {
     const { action, data } = message || {};
     if (typeof ack !== "function") return;
     try {
       const run = async () => {
         const { token, id, key, title } = data;
-        if (action === "guest")
-          return sign(randomUUID(), "Guest " + randomBytes(2).toString("hex"));
-        if (["signup", "signin"].includes(action)) {
+
+        if (action === "config")
+          return { clientId: env.GOOGLE_CLIENT_ID || "" };
+        if (action === "google") {
+          check(env.GOOGLE_CLIENT_ID, "Configure GOOGLE_CLIENT_ID on the API.");
           const ip = s.handshake.address;
           attempts.set(ip, (attempts.get(ip) || 0) + 1);
           check(attempts.get(ip) <= 30, "Try again in a minute");
-          const email = data.email.trim().toLowerCase();
+          const ticket = await google
+            .verifyIdToken({
+              idToken: data.credential,
+              audience: env.GOOGLE_CLIENT_ID,
+            })
+            .catch(() => null);
+          const identity = ticket?.getPayload();
           check(
-            /^\S+@\S+\.\S+$/.test(email) &&
-              email.length < 255 &&
-              data.password.length >= 8 &&
-              data.password.length <= 256,
-            "Enter an email and an 8–256 character password",
+            identity?.sub && identity.email_verified,
+            "Google sign-in failed. Please try again.",
           );
-          let account;
-          if (action === "signup") {
-            const salt = randomBytes(16).toString("hex");
-            [account] = await query(
-              "insert into km_accounts values($1,$2,$3) on conflict do nothing returning id",
-              randomUUID(),
-              email,
-              salt +
-                ":" +
-                (await hash(data.password, salt, 64)).toString("hex"),
-            );
-            check(account, "Email already registered");
-          } else {
-            [account] = await query(
-              "select * from km_accounts where email=$1",
-              email,
-            );
-            const [salt, digest] = account?.digest.split(":") || ["unknown"];
-            const actual = await hash(data.password, salt, 64);
-            check(
-              account && timingSafeEqual(actual, Buffer.from(digest, "hex")),
-              "Invalid credentials",
-            );
-          }
-          return sign(account.id, email.split("@")[0]);
+          const [account] = await query(
+            "insert into km_google_accounts(id,subject) values($1,$2) on conflict(subject) do update set subject=excluded.subject returning id",
+            randomUUID(),
+            identity.sub,
+          );
+          return sign(
+            account.id,
+            identity.name || identity.email.split("@")[0],
+          );
         }
-        const user = jwt.verify(token, env.JWT_SECRET);
-        check(user.id);
+        let user;
+        try {
+          user = jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"] });
+        } catch {}
+        check(
+          user?.id && user.provider === "google",
+          "Session expired. Continue with Google.",
+        );
         if (action === "list")
           return {
             name: user.name,
@@ -121,7 +126,7 @@ io.on("connection", (s) => {
           );
         }
         if (action === "leave") {
-          if (current) s.leave(current);
+          leave();
           current = null;
           return;
         }
@@ -135,7 +140,7 @@ io.on("connection", (s) => {
         const write = owner || key === b.editor;
         check(write || key === b.viewer);
         if (action === "open") {
-          if (current) s.leave(current);
+          leave();
           current = id;
           s.join(id);
           clearTimeout(s.expiry);
@@ -153,8 +158,18 @@ io.on("connection", (s) => {
             s.leave(id);
             check(false);
           }
+          s.data.name = user.name;
+          const people = Array.from(
+            io.sockets.adapter.rooms.get(id) || [],
+            (sid) => ({
+              id: sid,
+              name: io.sockets.sockets.get(sid)?.data.name,
+            }),
+          );
+          io.to(id).emit("presence", people);
           return {
             ...board,
+            people,
             title: b.title,
             name: user.name,
             write,
@@ -285,7 +300,10 @@ io.on("connection", (s) => {
       Number.isFinite(p?.x) &&
       Number.isFinite(p?.y)
     )
-      s.volatile.to(current).emit("cursor", s.id, p);
+      s.volatile.to(current).emit("cursor", s.id, { ...p, name: s.data.name });
   });
-  s.on("disconnect", () => clearTimeout(s.expiry));
+  s.on("disconnect", () => {
+    leave();
+    clearTimeout(s.expiry);
+  });
 });
