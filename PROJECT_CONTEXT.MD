@@ -25,3 +25,4 @@ After Google sign-in, an owner creates a private board from the dashboard, impor
 ## Maintenance
 
 Update [progress](PROGRESS.MD) as work is verified, [decisions](TECHNICAL_DECISIONS.MD) when architecture changes and [setup](README.MD) whenever commands or environment requirements change. Revise this file when product scope changes.
+The public homepage includes an interactive sketchbook and a temporary practice board. Open workspace leads to the dashboard or Google sign-in. Invitation links open the shared board directly after authentication.

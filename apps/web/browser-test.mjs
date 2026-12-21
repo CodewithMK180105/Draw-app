@@ -1,4 +1,4 @@
-import {argv} from 'node:process'
+import { argv } from "node:process";
 import { chromium } from "playwright-core";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -8,7 +8,11 @@ p.setDefaultTimeout(60000);
 p.on("pageerror", (e) => console.log("Page error", e.message.slice(0, 160)));
 const button = (name) => p.getByRole("button", { name, exact: true });
 try {
-  p.on("dialog",async d=>{console.log(d.message());await d.dismiss()});await p.addInitScript(() => {
+  p.on("dialog", async (d) => {
+    console.log(d.message());
+    await d.dismiss();
+  });
+  await p.addInitScript(() => {
     globalThis.prompt = globalThis.confirm = () => {
       throw Error("Native dialogs unsupported");
     };
@@ -62,15 +66,43 @@ try {
       body: 'window.google={accounts:{id:{initialize({callback}){this.cb=callback},renderButton(el){const b=document.createElement("button");b.innerText="Continue with Google";b.onclick=()=>this.cb({credential:"fixture"});el.append(b)}}}}',
     }),
   );
-  await p.goto(argv[2]||"http://localhost:3000");
+  await p.goto(argv[2] || "http://localhost:3000");
+  await button("Turn notebook page").click();
+  await p.getByText("Launch plan").waitFor();
+  await p.getByRole("link", { name: "Try the demo" }).click();
+  const grid = p.locator(".playboard svg");
+  await grid.click();
+  await button("Undo").click();
+  await p.getByLabel("Practice note").fill("Demo check");
+  await button("Reset").click();
+  assert.equal(
+    await p.getByLabel("Practice note").inputValue(),
+    "Sketch a better route",
+  );
+  await p.setViewportSize({ width: 390, height: 844 });
+  assert(
+    await p
+      .locator(".landing nav")
+      .evaluate((e) => e.scrollWidth <= e.clientWidth),
+  );
+  await p.setViewportSize({ width: 1366, height: 850 });
+  await p.getByRole("link", { name: "Get started" }).click();
   await button("Continue with Google").click();
   await button("＋ New board").click();
   await p.getByLabel("Board name").fill("Browser test");
   await button("Create board").click();
+  await p.setViewportSize({ width: 390, height: 844 });
+  await button("Collaborate · 2").waitFor();
+  assert(
+    await button("Collaborate · 2").evaluate(
+      (el) => el.getBoundingClientRect().right <= 390,
+    ),
+  );
   await button("Collaborate · 2").click();
   await p.getByText(/Online now.*Ada/).waitFor();
   assert((await p.getByLabel("editor link").inputValue()).includes("key=edit"));
   await button("Close").click();
+  await p.setViewportSize({ width: 1366, height: 850 });
   await button("Markdown").click();
   await p.locator(".cardEditor textarea").fill("# Browser test");
   await button("Save card").click();
@@ -78,7 +110,7 @@ try {
   console.log(await p.locator(".bar").innerText());
   await button("Saved").waitFor();
   for (const lang of ["Note", "cpp", "java", "python", "go", "javascript"]) {
-    await button(lang === "Note" ? "＋ Note" : "‹/› Code").click();
+    await button(lang === "Note" ? "Note" : "Code").click();
     if (lang !== "Note") {
       await p.getByRole("combobox", { name: "Language" }).click();
       await p
@@ -139,7 +171,7 @@ try {
     console.log(format, "export passed");
   }
   console.log(await p.locator(".bar").innerText());
-  await button("← Boards").click();
+  await button("Boards").click();
   await button("Rename").click();
   await p.getByLabel("Board name").fill("Renamed");
   await button("Save changes").click();

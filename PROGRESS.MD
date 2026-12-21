@@ -4,6 +4,8 @@ Phase 1 is in development. The local build runs. Cloudinary upload access is blo
 
 ## Verification log
 
+- [x] Add responsive homepage, page-turn sketchbook, interactive practice board, workspace navigation and redesigned editor controls. Verify page turn, drawing, undo, reset and editor entry with the Chrome test.
+
 - [x] Add Google-only login, reject guest and password access, expose live participants and role links, and add accessible dropdowns.
 - [x] Verify CodeMirror indentation and compact exports for five languages with simulated participants.
 - [ ] Confirm live Google login and two-account sharing with configured OAuth client.

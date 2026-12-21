@@ -14,3 +14,4 @@
 - Board roles are bearer links. Copied signed asset URLs can outlive board access. Board deletion attempts asset cleanup. Add orphan cleanup and upload quotas before public deployment.
 - Single-server presence requires an adapter before scaling horizontally. Validate performance, input limits and recovery under load.
 - Legacy database credentials and signing keys must be rotated independently of source cleanup. Review the old plaintext records before migrating any users.
+The root page renders the public homepage. The #boards and #id= fragments load the editor workspace on demand. The demo uses local pointer events and SVG, with no persisted user data. Page-turn and sketch animations respect reduced motion.

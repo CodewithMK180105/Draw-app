@@ -9,7 +9,7 @@ Use Node 22, pnpm 9, PostgreSQL and Cloudinary. Run from the repository root.
 1. Run `pnpm install --frozen-lockfile`.
 2. If no root `.env` exists, copy `.env.example` to `.env`. Supply the six required values below. Never commit credentials.
 3. Run `pnpm dev`. The API creates km_google_accounts, legacy km_accounts and km_boards on startup using apps/http-backend/schema.sql. The database role needs table creation privileges. No Prisma migration is needed for these tables.
-4. Open http://localhost:3000. Choose Continue with Google. The same action registers a new account. Old sessions are invalid and existing boards are retained under their original owners.
+4. Open http://localhost:3000. Select Open workspace, then Continue with Google. Try the demo opens a local practice board without sign-in. The same action registers a new account. Old sessions are invalid and existing boards are retained under their original owners.
 
 Create a Google OAuth Web application client in Google Cloud Console. Add http://localhost:3000 to Authorized JavaScript origins. Set GOOGLE_CLIENT_ID in the root .env and restart the API. No client secret is needed.
 

@@ -1,3 +1,4 @@
+import { Icon } from "./brand";
 import Choice from "./choice";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -331,50 +332,63 @@ export default function Canvas({ board, socket, request, dark, theme }) {
         <button
           onClick={() => {
             if (!sync.busy && !Object.keys(sync.pending).length)
-              location.hash = "";
+              location.hash = "boards";
             else alert("Wait for changes to save.");
           }}
         >
-          ← Boards
+          <Icon name="back" /> Boards
         </button>
         <b>{title}</b>
-        <button onClick={flush}>{status}</button>
+        <button
+          className="saveState"
+          disabled={!status.includes("Retry")}
+          onClick={flush}
+        >
+          {status === "Saved" && <Icon name="check" size={15} />}
+          {status}
+        </button>
         <span />
-        {write && (
-          <>
-            <button onClick={() => setCard({ lang: "Note" })}>＋ Note</button>
-            <button onClick={() => setCard({ lang: "Markdown" })}>
-              Markdown
-            </button>
-            <button onClick={() => setCard({ lang: "javascript" })}>
-              ‹/› Code
-            </button>
-            <button onClick={edit}>Edit card</button>
-            <label className="pick">
-              Import
-              <input
-                hidden
-                type="file"
-                accept=".kmn,.md,.cpp,.cc,.hpp,.h,.java,.py,.go,.js,.mjs,.cjs"
-                onChange={(e) => {
-                  openFile(e.target.files[0]);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-          </>
-        )}
-        <Choice
-          label="Export"
-          value=""
-          options={{
-            kmn: "Editable board",
-            png: "PNG image",
-            pdf: "PDF document",
-          }}
-          change={saveAs}
-        />
-        {theme}
+        <div className="boardTools">
+          {write && (
+            <>
+              <button onClick={() => setCard({ lang: "Note" })}>
+                <Icon name="note" /> Note
+              </button>
+              <button onClick={() => setCard({ lang: "Markdown" })}>
+                <Icon name="markdown" /> Markdown
+              </button>
+              <button onClick={() => setCard({ lang: "javascript" })}>
+                <Icon name="code" /> Code
+              </button>
+              <button onClick={edit}>
+                <Icon name="pen" /> Edit card
+              </button>
+              <label className="pick">
+                <Icon name="upload" /> Import
+                <input
+                  hidden
+                  type="file"
+                  accept=".kmn,.md,.cpp,.cc,.hpp,.h,.java,.py,.go,.js,.mjs,.cjs"
+                  onChange={(e) => {
+                    openFile(e.target.files[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </>
+          )}
+          <Choice
+            label="Export"
+            value=""
+            options={{
+              kmn: "Editable board",
+              png: "PNG image",
+              pdf: "PDF document",
+            }}
+            change={saveAs}
+          />
+          {theme}
+        </div>
         <button
           className="primary collaborate"
           onClick={() => {
@@ -383,7 +397,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
             setShare(true);
           }}
         >
-          Collaborate · {people.length}
+          <Icon name="people" /> Collaborate · {people.length}
         </button>
       </header>
       <div className="stage">

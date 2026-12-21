@@ -1,3 +1,4 @@
+import { Brand, Icon } from "./brand";
 import { useEffect, useState, useRef } from "react";
 import { io } from "socket.io-client";
 import Canvas from "./canvas";
@@ -103,7 +104,7 @@ export default function Workspace() {
   useEffect(() => {
     function closed(id) {
       if (location.hash.includes(id)) {
-        location.hash = "";
+        location.hash = "boards";
         alert("Board closed or sharing links reset.");
       }
     }
@@ -160,9 +161,7 @@ export default function Workspace() {
       ) : (
         <>
           <header>
-            <strong>
-              <i>K</i> KeepMyNotes
-            </strong>
+            <Brand />
             <span />
             {theme}
             {account && (
@@ -179,7 +178,7 @@ export default function Workspace() {
           </header>
           {error && (
             <p role="alert">
-              {error} <a href="/">Back to boards</a>
+              {error} <a href="#boards">Back to boards</a>
             </p>
           )}
           {account ? (
@@ -259,7 +258,9 @@ export default function Workspace() {
                 {account.boards.map((b) => (
                   <article key={b.id}>
                     <a href={"#id=" + b.id}>
-                      <div className="cover">◇ → ▢</div>
+                      <div className="cover">
+                        <Icon name="diagram" size={44} />
+                      </div>
                       <b>{b.title}</b>
                     </a>
                     <footer>
