@@ -34,5 +34,3 @@ model Chat {
   room    Room   @relation(fields: [roomId], references: [id])
   user    User   @relation(fields: [userId], references: [id])
 }
-
-// postgresql://neondb_owner:npg_fgqT7dK8wFSb@ep-wild-river-amndd42h-pooler.c-5.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require

@@ -1,50 +1,215 @@
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-html,
 body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-body {
-  color: var(--foreground);
-  background: var(--background);
-}
-
-* {
-  box-sizing: border-box;
-  padding: 0;
   margin: 0;
+  font-family: var(--font-geist-sans), sans-serif;
 }
-
-a {
+.km {
+  --bg: #f5f6fb;
+  --paper: white;
+  --ink: #20223b;
+  --line: #dfe1eb;
+  --brand: #5746d6;
+  background: var(--bg);
+  color: var(--ink);
+  min-height: 100dvh;
+}
+.night {
+  --bg: #181825;
+  --paper: #262639;
+  --ink: #f2f1fa;
+  --line: #414156;
+  --brand: #7866ed;
+}
+.km :where(header, footer, .row) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.km > header {
+  height: 64px;
+  padding: 0 3%;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  overflow: auto;
+  white-space: nowrap;
+}
+.km > header span,
+.km footer span,
+.km .row h1 {
+  flex: 1;
+}
+.km strong i {
+  background: var(--brand);
+  color: white;
+  padding: 6px 11px;
+  border-radius: 10px;
+  margin-right: 6px;
+}
+.km :is(header, section, form) :is(button, .pick, select) {
+  cursor: pointer;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 12px;
+  font: 500 14px inherit;
+}
+.km :is(header, section, form) button:hover {
+  border-color: var(--brand);
+}
+.km :is(header, section, form) .primary {
+  background: var(--brand);
+  color: white;
+  border-color: transparent;
+}
+.km .entry,
+.home {
+  width: min(1050px, 90%);
+  margin: auto;
+  padding: 9vh 0;
+}
+.km .entry {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  align-items: center;
+  gap: 40px;
+  min-height: 55vh;
+}
+.entry h1 {
+  font-size: clamp(42px, 6vw, 78px);
+  line-height: 1.02;
+  letter-spacing: -0.06em;
+  margin: 18px 0;
+}
+.km small {
+  letter-spacing: 0.13em;
+  font-weight: 650;
+  color: #8473ec;
+}
+.entry form,
+.km article,
+.veil section {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 28px;
+  box-shadow: 0 15px 50px #24204d09;
+}
+.entry form {
+  display: grid;
+  gap: 14px;
+}
+.entry input,
+.cardEditor textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 13px;
+  margin-top: 6px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+.cards a {
   color: inherit;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
-
-.imgDark {
-  display: none;
+.cover {
+  background:
+    radial-gradient(#adaaee 1px, transparent 1px) 0 0/16px 16px,
+    var(--bg);
+  text-align: center;
+  padding: 40px 0;
+  font-size: 32px;
+  color: #8675ea;
+  margin-bottom: 16px;
 }
-
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
+.cards footer {
+  margin-top: 20px;
+  font-size: 13px;
+}
+.km .bar {
+  height: 56px;
+  padding: 0 12px;
+  gap: 5px;
+}
+.stage {
+  height: calc(100dvh - 57px);
+}
+.veil {
+  position: fixed;
+  inset: 0;
+  background: #15143077;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+}
+.veil section {
+  max-height: 82vh;
+  overflow: auto;
+  max-width: 85vw;
+}
+.cardEditor {
+  width: 700px;
+}
+.cardEditor .row {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.cardEditor textarea {
+  height: 22vh;
+  font: 15px monospace;
+}
+.preview {
+  padding: 24px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.preview pre {
+  white-space: pre-wrap;
+}
+.preview td,
+.preview th {
+  border: 1px solid #ddd;
+  padding: 6px;
+}
+.km > p {
+  padding: 10px;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .km .entry {
+    grid-template-columns: 1fr;
+    padding: 4vh 0;
   }
-
-  .imgLight {
-    display: none;
+  .entry h1 {
+    font-size: 40px;
   }
-  .imgDark {
-    display: unset;
-  }
+}
+.home [role="dialog"] {
+  width: min(340px, 72vw);
+  overflow-wrap: anywhere;
+}
+.home form input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0 22px;
+  padding: 12px;
+  background: var(--bg);
+  color: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.home form .row {
+  justify-content: flex-end;
+}
+.home form button:disabled {
+  opacity: 0.6;
 }

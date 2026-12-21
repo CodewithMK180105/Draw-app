@@ -1,0 +1,16 @@
+# Technical decisions
+
+## Implemented in Phase 1
+
+- Next.js loads the Excalidraw React library client-side. Its drawing tools, local history, file format and canvas export provide the editing foundation. jsPDF wraps the exported canvas for PDF.
+- Markdown uses react-markdown with GFM and raw HTML disabled. Highlight.js formats the five supported code languages. Cards store editable source as custom data and regenerate a local PNG preview so they move, resize and export like other objects. Code never executes.
+- A single Socket.IO service on port 3001 replaces the prototype Express routes and separate chat process. Sharing checks run on the server. Signed seven-day sessions identify accounts and guests. Passwords use salted Node scrypt. Old plaintext accounts are isolated and cannot log in.
+- The pg driver and additive SQL schema keep board updates separate from the legacy Prisma tables. Each save merges changed elements into JSONB by ID. Deleted elements are retained for history. Remote updates bypass local undo capture. Cursors are ephemeral.
+- Cloudinary authenticated assets and signed delivery URLs are used from development onward. Only the API reads the root environment. Do not expose signing or upload secrets in public build variables.
+
+## Limitations and follow-up
+
+- Concurrent changes to the same object can conflict. Evaluate Yjs for character-level editing and conflict resolution. Pending changes are in memory and can be lost on forced refresh.
+- Board roles are bearer links. Copied signed asset URLs can outlive board access. Board deletion attempts asset cleanup. Add orphan cleanup and upload quotas before public deployment.
+- Single-server presence requires an adapter before scaling horizontally. Validate performance, input limits and recovery under load.
+- Legacy database credentials and signing keys must be rotated independently of source cleanup. Review the old plaintext records before migrating any users.

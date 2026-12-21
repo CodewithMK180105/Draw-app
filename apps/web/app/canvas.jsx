@@ -1,0 +1,426 @@
+import { useState, useRef, useEffect } from "react";
+import {
+  Excalidraw,
+  CaptureUpdateAction,
+  exportToCanvas,
+  convertToExcalidrawElements,
+  newElementWith,
+  restoreElements,
+  serializeAsJSON,
+  loadFromBlob,
+} from "@excalidraw/excalidraw";
+import "@excalidraw/excalidraw/index.css";
+import Card, { renderCard } from "./card";
+const stamp = (e) => e.version + ":" + e.versionNonce;
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+export default function Canvas({ board, socket, request, dark, theme }) {
+  const { id, key, write, title, links } = board;
+  const call = (action, data) => request(action, { id, key, ...data });
+  const [api, setApi] = useState(null),
+    [status, setStatus] = useState(write ? "Saved" : "View only"),
+    [card, setCard] = useState(null),
+    [share, setShare] = useState(false);
+  const sync = useRef({
+    known: new Map(Object.values(board.scene).map((e) => [e.id, stamp(e)])),
+    files: new Set(Object.keys(board.files)),
+    pending: {},
+    busy: false,
+  }).current;
+  const elements = () => api.getSceneElementsIncludingDeleted();
+  const update = (items, local = false) =>
+    api.updateScene({
+      elements: items,
+      captureUpdate: local
+        ? CaptureUpdateAction.IMMEDIATELY
+        : CaptureUpdateAction.NEVER,
+    });
+  async function flush() {
+    if (sync.busy || !Object.keys(sync.pending).length) return;
+    sync.busy = true;
+    const patch = sync.pending;
+    sync.pending = {};
+    try {
+      for (const e of Object.values(patch)) {
+        if (
+          !e.customData?.kmn &&
+          e.fileId &&
+          !e.isDeleted &&
+          !sync.files.has(e.fileId)
+        ) {
+          const file = api.getFiles()[e.fileId];
+          if (!file || file.dataURL.length > 7000000)
+            throw Error("Missing image or image over 5 MB");
+          await call("upload", { file });
+          sync.files.add(e.fileId);
+        }
+      }
+      await call("save", { patch });
+      sync.busy = false;
+      if (Object.keys(sync.pending).length) flush();
+      else setStatus("Saved");
+    } catch (e) {
+      sync.busy = false;
+      sync.pending = { ...patch, ...sync.pending };
+      setStatus(e.message + " • Retry");
+    }
+  }
+  function changed(items) {
+    if (!write || !api) return;
+    let dirty = false;
+    for (const e of items)
+      if (sync.known.get(e.id) !== stamp(e)) {
+        sync.known.set(e.id, stamp(e));
+        sync.pending[e.id] = e;
+        dirty = true;
+      }
+    if (dirty) {
+      setStatus("Saving…");
+      clearTimeout(sync.timer);
+      sync.timer = setTimeout(flush, 180);
+    }
+  }
+  useEffect(() => {
+    if (!api) return;
+    let alive = true;
+    const peers = new Map();
+    const rendering = new Set();
+    function hydrate(e) {
+      if (
+        !e.customData?.kmn ||
+        !e.fileId ||
+        api.getFiles()[e.fileId] ||
+        rendering.has(e.fileId)
+      )
+        return;
+      rendering.add(e.fileId);
+      renderCard(e.customData.kmn)
+        .then((dataURL) => {
+          if (alive)
+            api.addFiles([
+              {
+                id: e.fileId,
+                dataURL,
+                created: Date.now(),
+                mimeType: "image/png",
+              },
+            ]);
+        })
+        .catch(() => setStatus("Card preview unavailable"))
+        .finally(() => rendering.delete(e.fileId));
+    }
+    Object.values(board.scene).forEach(hydrate);
+    function patch(room, changes) {
+      if (id !== room) return;
+      const map = new Map(elements().map((e) => [e.id, e]));
+      for (const e of Object.values(changes)) {
+        if (sync.pending[e.id]) continue;
+        sync.known.set(e.id, stamp(e));
+        map.set(e.id, e);
+        hydrate(e);
+      }
+      update(restoreElements([...map.values()], null));
+    }
+    async function file(room, f) {
+      if (room !== id) return;
+      sync.files.add(f.id);
+      try {
+        const response = await fetch(f.dataURL);
+        if (!response.ok) throw Error();
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (alive) api.addFiles([{ ...f, dataURL: reader.result }]);
+        };
+        reader.readAsDataURL(await response.blob());
+      } catch {
+        setStatus("Image unavailable");
+      }
+    }
+    function cursor(peer, p) {
+      peers.set(peer, {
+        pointer: { x: p.x, y: p.y, tool: "pointer" },
+        username: String(p.name).slice(0, 30),
+        selectedElementIds: p.selectedElementIds || {},
+        last: Date.now(),
+      });
+      api.updateScene({ collaborators: new Map(peers) });
+    }
+    const cleanup = setInterval(() => {
+      for (const [k, v] of peers)
+        if (Date.now() - v.last > 12000) {
+          peers.delete(k);
+          api.updateScene({ collaborators: new Map(peers) });
+        }
+    }, 3000);
+    function connect() {
+      call("open")
+        .then((b) => {
+          patch(id, b.scene);
+          Object.values(b.files).forEach((f) => file(id, f));
+          flush();
+          if (!sync.busy) setStatus(write ? "Saved" : "View only");
+        })
+        .catch(() => location.reload());
+    }
+    function offline() {
+      setStatus("Offline");
+    }
+    function guard(e) {
+      if (sync.busy || Object.keys(sync.pending).length) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    }
+    window.addEventListener("beforeunload", guard);
+    Object.values(board.files).forEach((f) => file(id, f));
+    socket
+      .on("patch", patch)
+      .on("file", file)
+      .on("cursor", cursor)
+      .on("connect", connect)
+      .on("disconnect", offline);
+    return () => {
+      alive = false;
+      clearInterval(cleanup);
+      window.removeEventListener("beforeunload", guard);
+      socket
+        .off("patch", patch)
+        .off("file", file)
+        .off("cursor", cursor)
+        .off("connect", connect)
+        .off("disconnect", offline);
+    };
+  }, [api]);
+  async function saveAs(format) {
+    try {
+      const opts = {
+        elements: api.getSceneElements(),
+        files: api.getFiles(),
+        appState: { ...api.getAppState(), exportBackground: true },
+      };
+      if (format === "kmn")
+        return download(
+          new Blob([
+            serializeAsJSON(opts.elements, opts.appState, opts.files, "local"),
+          ]),
+          title + ".kmn",
+        );
+      const c = await exportToCanvas(opts);
+      if (format === "png") return c.toBlob((b) => download(b, title + ".png"));
+      const { jsPDF } = await import("jspdf");
+      const pdf = new jsPDF({
+        orientation: c.width > c.height ? "landscape" : "portrait",
+        unit: "pt",
+        format: [c.width, c.height],
+      });
+      pdf.addImage(c, "PNG", 0, 0, c.width, c.height);
+      pdf.save(title + ".pdf");
+    } catch (e) {
+      alert(e.message);
+    }
+  }
+  function insert(dataURL, customData) {
+    const fileId = crypto.randomUUID();
+    const img = new Image();
+    img.onload = () => {
+      api.addFiles([
+        { id: fileId, dataURL, mimeType: "image/png", created: Date.now() },
+      ]);
+      const { scrollX, scrollY, width, height, zoom } = api.getAppState();
+      const w = img.width,
+        h = img.height;
+      const props = { fileId, customData, status: "saved" };
+      if (card.id)
+        update(
+          elements().map((e) =>
+            e.id === card.id
+              ? newElementWith(e, { ...props, height: (e.width * h) / w })
+              : e,
+          ),
+          true,
+        );
+      else
+        update(
+          [
+            ...elements(),
+            ...convertToExcalidrawElements([
+              {
+                type: "image",
+                ...props,
+                width: w,
+                height: h,
+                x: (width / zoom.value - w) / 2 - scrollX,
+                y: (height / zoom.value - h) / 2 - scrollY,
+              },
+            ]),
+          ],
+          true,
+        );
+      setCard(null);
+    };
+    img.src = dataURL;
+  }
+  async function openFile(f) {
+    if (!f) return;
+    try {
+      if (f.name.endsWith(".kmn")) {
+        const scene = await loadFromBlob(f);
+        if (!confirm("Replace the current canvas with this file?")) return;
+        api.addFiles(Object.values(scene.files || {}));
+        const ids = new Set(scene.elements.map((e) => e.id));
+        update(
+          [
+            ...elements()
+              .filter((e) => !ids.has(e.id))
+              .map((e) => newElementWith(e, { isDeleted: true })),
+            ...scene.elements.map((e) => ({
+              ...e,
+              version: e.version + 1,
+              versionNonce: Date.now() % 2147483647,
+            })),
+          ],
+          true,
+        );
+        return;
+      }
+      if (f.size > 100000) throw Error("Choose a source file under 100 KB");
+      const lang =
+        {
+          md: "Markdown",
+          py: "python",
+          cpp: "cpp",
+          cc: "cpp",
+          h: "cpp",
+          hpp: "cpp",
+          go: "go",
+          java: "java",
+        }[f.name.split(".").pop()] || "javascript";
+      setCard({ lang, text: await f.text() });
+    } catch (e) {
+      alert(e.message);
+    }
+  }
+  function edit() {
+    const e = elements().find(
+      (x) => api.getAppState().selectedElementIds[x.id] && x.customData?.kmn,
+    );
+    if (e) setCard({ ...e.customData.kmn, id: e.id });
+    else alert("Select a note, Markdown or code card first.");
+  }
+  return (
+    <>
+      <header className="bar">
+        <button
+          onClick={() => {
+            if (!sync.busy && !Object.keys(sync.pending).length)
+              location.hash = "";
+            else alert("Wait for changes to save.");
+          }}
+        >
+          ← Boards
+        </button>
+        <b>{title}</b>
+        <button onClick={flush}>{status}</button>
+        <span />
+        {write && (
+          <>
+            <button onClick={() => setCard({ lang: "Note" })}>＋ Note</button>
+            <button onClick={() => setCard({ lang: "Markdown" })}>
+              Markdown
+            </button>
+            <button onClick={() => setCard({ lang: "javascript" })}>
+              ‹/› Code
+            </button>
+            <button onClick={edit}>Edit card</button>
+            <label className="pick">
+              Import
+              <input
+                hidden
+                type="file"
+                accept=".kmn,.md,.cpp,.cc,.hpp,.h,.java,.py,.go,.js,.mjs,.cjs"
+                onChange={(e) => {
+                  openFile(e.target.files[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </>
+        )}
+        <select
+          aria-label="Export"
+          value=""
+          onChange={(e) => saveAs(e.target.value)}
+        >
+          <option disabled value="">
+            Export
+          </option>
+          <option value="kmn">Editable board</option>
+          <option value="png">PNG</option>
+          <option value="pdf">PDF</option>
+        </select>
+        {theme}
+        {links && (
+          <button className="primary" onClick={() => setShare(true)}>
+            Share
+          </button>
+        )}
+      </header>
+      <div className="stage">
+        <Excalidraw
+          excalidrawAPI={setApi}
+          theme={dark ? "dark" : "light"}
+          viewModeEnabled={!write}
+          initialData={{
+            elements: Object.values(board.scene),
+            scrollToContent: true,
+          }}
+          onChange={changed}
+          onPointerUpdate={({ pointer }) =>
+            socket.volatile.emit("cursor", {
+              ...pointer,
+              name: board.name,
+              selectedElementIds: api?.getAppState().selectedElementIds,
+            })
+          }
+        />
+      </div>
+      {card && (
+        <Card initial={card} close={() => setCard(null)} insert={insert} />
+      )}
+      {share && (
+        <div className="veil">
+          <section>
+            <h2>Share board</h2>
+            <p>Anyone with a link gets its role.</p>
+            {Object.entries(links).map(([role, k]) => (
+              <button
+                key={role}
+                onClick={async () => {
+                  await navigator.clipboard.writeText(
+                    location.origin + "/#id=" + id + "&key=" + k,
+                  );
+                  setShare(false);
+                }}
+              >
+                Copy {role} link
+              </button>
+            ))}
+            <button
+              onClick={() => {
+                if (confirm("Invalidate both links?")) call("revoke");
+              }}
+            >
+              Reset links
+            </button>
+            <button onClick={() => setShare(false)}>Close</button>
+          </section>
+        </div>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,291 @@
+import { Server } from "socket.io";
+import pg from "pg";
+import { v2 as cloud } from "cloudinary";
+import jwt from "jsonwebtoken";
+import { randomUUID, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { readFileSync } from "node:fs";
+const env = process.env;
+for (const key of [
+  "DATABASE_URL",
+  "JWT_SECRET",
+  "CLOUDINARY_CLOUD_NAME",
+  "CLOUDINARY_API_KEY",
+  "CLOUDINARY_API_SECRET",
+])
+  if (!env[key]?.trim()) throw Error("Missing " + key);
+if (env.JWT_SECRET.length < 32) throw Error("Short JWT_SECRET");
+cloud.config({
+  cloud_name: env.CLOUDINARY_CLOUD_NAME,
+  api_key: env.CLOUDINARY_API_KEY,
+  api_secret: env.CLOUDINARY_API_SECRET,
+  secure: true,
+});
+const pool = new pg.Pool({ connectionString: env.DATABASE_URL });
+const query = async (sql, ...args) => (await pool.query(sql, args)).rows;
+await pool.query(
+  readFileSync(new URL("./schema.sql", import.meta.url), "utf8"),
+);
+const origin = env.WEB_ORIGIN || "http://localhost:3000";
+const io = new Server(3001, {
+  cors: { origin },
+  allowRequest: (req, done) => done(null, req.headers.origin === origin),
+  maxHttpBufferSize: 8000000,
+});
+console.log("KeepMyNotes API listening on 3001");
+const hash = promisify(scrypt);
+const attempts = new Map();
+setInterval(() => attempts.clear(), 60000);
+const sign = (id, name) =>
+  jwt.sign({ id, name }, env.JWT_SECRET, { expiresIn: "7d" });
+const check = (ok, message = "Access denied") => {
+  if (!ok) throw new Error(message, { cause: "public" });
+};
+io.on("connection", (s) => {
+  let current;
+  s.on("request", async (message, ack) => {
+    const { action, data } = message || {};
+    if (typeof ack !== "function") return;
+    try {
+      const run = async () => {
+        const { token, id, key, title } = data;
+        if (action === "guest")
+          return sign(randomUUID(), "Guest " + randomBytes(2).toString("hex"));
+        if (["signup", "signin"].includes(action)) {
+          const ip = s.handshake.address;
+          attempts.set(ip, (attempts.get(ip) || 0) + 1);
+          check(attempts.get(ip) <= 30, "Try again in a minute");
+          const email = data.email.trim().toLowerCase();
+          check(
+            /^\S+@\S+\.\S+$/.test(email) &&
+              email.length < 255 &&
+              data.password.length >= 8 &&
+              data.password.length <= 256,
+            "Enter an email and an 8–256 character password",
+          );
+          let account;
+          if (action === "signup") {
+            const salt = randomBytes(16).toString("hex");
+            [account] = await query(
+              "insert into km_accounts values($1,$2,$3) on conflict do nothing returning id",
+              randomUUID(),
+              email,
+              salt +
+                ":" +
+                (await hash(data.password, salt, 64)).toString("hex"),
+            );
+            check(account, "Email already registered");
+          } else {
+            [account] = await query(
+              "select * from km_accounts where email=$1",
+              email,
+            );
+            const [salt, digest] = account?.digest.split(":") || ["unknown"];
+            const actual = await hash(data.password, salt, 64);
+            check(
+              account && timingSafeEqual(actual, Buffer.from(digest, "hex")),
+              "Invalid credentials",
+            );
+          }
+          return sign(account.id, email.split("@")[0]);
+        }
+        const user = jwt.verify(token, env.JWT_SECRET);
+        check(user.id);
+        if (action === "list")
+          return {
+            name: user.name,
+            boards: await query(
+              "select id,title,updated from km_boards where owner=$1 order by updated desc",
+              user.id,
+            ),
+          };
+        if (action === "create" || action === "rename") {
+          check(
+            typeof title === "string" && title.trim() && title.length <= 120,
+            "Enter a shorter board name",
+          );
+          if (action === "create")
+            return (
+              await query(
+                "insert into km_boards(id,owner,title) values($1,$2,$3) returning id",
+                randomUUID(),
+                user.id,
+                title,
+              )
+            )[0];
+          return query(
+            "update km_boards set title=$1 where owner=$2 and id=$3",
+            title,
+            user.id,
+            id,
+          );
+        }
+        if (action === "leave") {
+          if (current) s.leave(current);
+          current = null;
+          return;
+        }
+        check(typeof id === "string" && /^[a-f0-9-]{36}$/.test(id));
+        const [b] = await query(
+          "select owner,title,editor,viewer from km_boards where id=$1",
+          id,
+        );
+        check(b);
+        const owner = b.owner === user.id;
+        const write = owner || key === b.editor;
+        check(write || key === b.viewer);
+        if (action === "open") {
+          if (current) s.leave(current);
+          current = id;
+          s.join(id);
+          clearTimeout(s.expiry);
+          s.expiry = setTimeout(
+            () => s.disconnect(true),
+            Math.max(1, user.exp * 1000 - Date.now()),
+          );
+          const [board] = await query(
+            "select scene,files from km_boards where id=$1 and (owner=$2 or editor::text=$3 or viewer::text=$3)",
+            id,
+            user.id,
+            key,
+          );
+          if (!board) {
+            s.leave(id);
+            check(false);
+          }
+          return {
+            ...board,
+            title: b.title,
+            name: user.name,
+            write,
+            links: owner ? { editor: b.editor, viewer: b.viewer } : null,
+          };
+        }
+        check(write);
+        if (action === "save") {
+          const patch = data.patch;
+          check(
+            Object.entries(patch).every(
+              ([k, v]) =>
+                /^[\w-]{1,100}$/.test(k) &&
+                v.id === k &&
+                Number.isFinite(v.version) &&
+                [
+                  "rectangle",
+                  "ellipse",
+                  "diamond",
+                  "arrow",
+                  "line",
+                  "freedraw",
+                  "text",
+                  "image",
+                  "frame",
+                ].includes(v.type) &&
+                (!v.link || /^https?:\/\//i.test(v.link)),
+            ),
+            "Unsupported element or link",
+          );
+          const rows = await query(
+            "update km_boards set scene=scene || $1::jsonb,updated=now() where id=$2 and (owner=$3 or editor::text=$4) returning id",
+            JSON.stringify(patch),
+            id,
+            user.id,
+            key,
+          );
+          check(rows.length);
+          s.to(id).emit("patch", id, patch);
+          return;
+        }
+        if (action === "upload") {
+          const f = data.file;
+          check(
+            /^[\w-]{1,100}$/.test(f.id) &&
+              /^data:image\/(png|jpeg|webp|gif);base64,/.test(f.dataURL),
+            "Use PNG, JPEG, WebP or GIF",
+          );
+          const asset = await cloud.uploader.upload(f.dataURL, {
+            folder: "keepmynotes/" + id,
+            type: "authenticated",
+            allowed_formats: ["png", "jpg", "jpeg", "webp", "gif"],
+          });
+          const file = {
+            publicId: asset.public_id,
+            id: f.id,
+            mimeType: f.mimeType,
+            created: Date.now(),
+            dataURL: cloud.url(asset.public_id, {
+              type: "authenticated",
+              format: asset.format,
+              sign_url: true,
+              secure: true,
+              version: asset.version,
+            }),
+          };
+          const updated = await query(
+            "update km_boards set files=files || $1::jsonb where id=$2 and (owner=$3 or editor::text=$4) returning id",
+            JSON.stringify({ [f.id]: file }),
+            id,
+            user.id,
+            key,
+          );
+          if (!updated.length) {
+            await cloud.uploader.destroy(asset.public_id, {
+              type: "authenticated",
+            });
+            check(false);
+          }
+          s.to(id).emit("file", id, file);
+          return file;
+        }
+        check(owner);
+        if (action === "revoke" || action === "delete") {
+          if (action === "delete") {
+            const [removed] = await query(
+              "delete from km_boards where id=$1 returning files",
+              id,
+            );
+            for (const file of Object.values(removed?.files || {})) {
+              if (file.publicId)
+                cloud.uploader
+                  .destroy(file.publicId, {
+                    type: "authenticated",
+                    invalidate: true,
+                  })
+                  .catch(() => console.warn("Cloudinary cleanup failed"));
+            }
+          } else
+            await query(
+              "update km_boards set editor=gen_random_uuid(),viewer=gen_random_uuid() where id=$1",
+              id,
+            );
+          io.to(id).emit("closed", id);
+          io.in(id).socketsLeave(id);
+          return;
+        }
+        check(false);
+      };
+      ack({ value: await run() });
+    } catch (e) {
+      ack({
+        error:
+          e.http_code === 403 && action === "upload"
+            ? "Cloudinary denied upload. Check create permission."
+            : e.cause === "public"
+              ? e.message
+              : e.name?.includes("Token")
+                ? "Session expired. Sign in again."
+                : "Request failed. Check server configuration and file size.",
+      });
+    }
+  });
+  s.on("cursor", (p) => {
+    if (
+      current &&
+      s.rooms.has(current) &&
+      Number.isFinite(p?.x) &&
+      Number.isFinite(p?.y)
+    )
+      s.volatile.to(current).emit("cursor", s.id, p);
+  });
+  s.on("disconnect", () => clearTimeout(s.expiry));
+});
