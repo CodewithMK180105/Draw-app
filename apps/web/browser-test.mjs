@@ -4,8 +4,12 @@ import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const p = await browser.newPage();
-p.setDefaultTimeout(60000);
+p.setDefaultTimeout(150000);
 p.on("pageerror", (e) => console.log("Page error", e.message.slice(0, 160)));
+const warnings = [];
+p.on("console", (msg) => {
+  if (msg.text().includes("flushSync")) warnings.push(msg.text());
+});
 const button = (name) => p.getByRole("button", { name, exact: true });
 try {
   p.on("dialog", async (d) => {
@@ -66,6 +70,7 @@ try {
       body: 'window.google={accounts:{id:{initialize({callback}){this.cb=callback},renderButton(el){const b=document.createElement("button");b.innerText="Continue with Google";b.onclick=()=>this.cb({credential:"fixture"});el.append(b)}}}}',
     }),
   );
+  console.log("Opening homepage");
   await p.goto(argv[2] || "http://localhost:3000");
   await button("Turn notebook page").click();
   await p.getByText("Launch plan").waitFor();
@@ -104,7 +109,13 @@ try {
   await button("Close").click();
   await p.setViewportSize({ width: 1366, height: 850 });
   await button("Markdown").click();
-  await p.locator(".cardEditor textarea").fill("# Browser test");
+  const markdown =
+    '# Browser test\n\n```mermaid\nflowchart LR\n Web["Next.js<br/>Dashboard"] --> API --> Queue[(Redis)]\n```\n' +
+    "\nParagraph for the long document.\n".repeat(255);
+  await p.locator(".cardEditor textarea").fill(markdown);
+  console.log("Waiting for diagram");
+  await p.locator(".diagramImage").waitFor({ state: "attached" });
+  assert(await p.locator(".preview").evaluate((el) => el.scrollHeight > 8000));
   await button("Save card").click();
   await p.waitForTimeout(5000);
   console.log(await p.locator(".bar").innerText());
@@ -158,9 +169,7 @@ try {
     assert(bytes.length > 200);
     if (format === "kmn") {
       const doc = JSON.parse(bytes);
-      assert(
-        doc.elements.some((e) => e.customData.kmn.text === "# Browser test"),
-      );
+      assert(doc.elements.some((e) => e.customData.kmn.text === markdown));
       assert.equal(Object.keys(doc.files).length, 7);
       assert(
         doc.elements.filter(
@@ -179,6 +188,7 @@ try {
   await button("Delete").click();
   await button("Delete permanently").click();
   await button("Delete").waitFor({ state: "hidden" });
+  assert.deepEqual(warnings, []);
   console.log("Browser flow passed");
 } finally {
   await browser.close();

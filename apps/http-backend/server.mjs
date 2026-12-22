@@ -1,3 +1,4 @@
+import {createServer} from "node:http";
 import { Server } from "socket.io";
 import pg from "pg";
 import { v2 as cloud } from "cloudinary";
@@ -28,12 +29,16 @@ await pool.query(
   readFileSync(new URL("./schema.sql", import.meta.url), "utf8"),
 );
 const origin = env.WEB_ORIGIN || "http://localhost:3000";
-const io = new Server(3001, {
+const port = Number(env.API_PORT || 3001);
+const http=createServer();
+const io = new Server(http, {
   cors: { origin },
   allowRequest: (req, done) => done(null, req.headers.origin === origin),
   maxHttpBufferSize: 8000000,
 });
-console.log("KeepMyNotes API listening on 3001");
+http.listen(port,env.API_HOST, () =>
+  console.log("KeepMyNotes API listening on " + port),
+);
 
 const attempts = new Map();
 setInterval(() => attempts.clear(), 60000);
@@ -115,15 +120,17 @@ io.on("connection", (s) => {
                 "insert into km_boards(id,owner,title) values($1,$2,$3) returning id",
                 randomUUID(),
                 user.id,
-                title,
+                title.trim(),
               )
             )[0];
-          return query(
-            "update km_boards set title=$1 where owner=$2 and id=$3",
-            title,
+          const renamed = await query(
+            "update km_boards set title=$1,updated=now() where owner=$2 and id=$3 returning id",
+            title.trim(),
             user.id,
             id,
           );
+          check(renamed.length);
+          return renamed[0];
         }
         if (action === "leave") {
           leave();
@@ -180,24 +187,28 @@ io.on("connection", (s) => {
         if (action === "save") {
           const patch = data.patch;
           check(
-            Object.entries(patch).every(
-              ([k, v]) =>
-                /^[\w-]{1,100}$/.test(k) &&
-                v.id === k &&
-                Number.isFinite(v.version) &&
-                [
-                  "rectangle",
-                  "ellipse",
-                  "diamond",
-                  "arrow",
-                  "line",
-                  "freedraw",
-                  "text",
-                  "image",
-                  "frame",
-                ].includes(v.type) &&
-                (!v.link || /^https?:\/\//i.test(v.link)),
-            ),
+            patch &&
+              typeof patch === "object" &&
+              !Array.isArray(patch) &&
+              Object.entries(patch).every(
+                ([k, v]) =>
+                  /^[\w-]{1,100}$/.test(k) &&
+                  v.id === k &&
+                  Number.isSafeInteger(v.version) &&
+                  v.version >= 0 &&
+                  [
+                    "rectangle",
+                    "ellipse",
+                    "diamond",
+                    "arrow",
+                    "line",
+                    "freedraw",
+                    "text",
+                    "image",
+                    "frame",
+                  ].includes(v.type) &&
+                  (!v.link || /^https?:\/\//i.test(v.link)),
+              ),
             "Unsupported element or link",
           );
           const rows = await query(

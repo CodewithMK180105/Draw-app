@@ -1,19 +1,26 @@
 "use client";
-import dynamic from "next/dynamic";
-import { useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import Landing from "./landing";
-const Workspace = dynamic(() => import("./workspace"), { ssr: false });
-function subscribe(fn: () => void) {
-  window.addEventListener("hashchange", fn);
-  return () => window.removeEventListener("hashchange", fn);
-}
 export default function Page() {
-  const workspace = useSyncExternalStore(
-    subscribe,
-    () =>
-      location.hash === "#boards" ||
-      new URLSearchParams(location.hash.slice(1)).has("id"),
-    () => false,
-  );
-  return workspace ? <Workspace /> : <Landing />;
+  useEffect(() => {
+    function migrate() {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const id = params.get("id");
+      if (location.hash === "#boards") location.replace("/boards");
+      else if (id && /^[a-z0-9-]+$/i.test(id)) {
+        params.delete("id");
+        location.replace(
+          "/boards/" +
+            id +
+            (params.has("key")
+              ? "#key=" + encodeURIComponent(params.get("key")!)
+              : ""),
+        );
+      }
+    }
+    migrate();
+    window.addEventListener("hashchange", migrate);
+    return () => window.removeEventListener("hashchange", migrate);
+  }, []);
+  return <Landing />;
 }

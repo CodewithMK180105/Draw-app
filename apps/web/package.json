@@ -25,6 +25,7 @@
     "highlight.js": "^11.13.0",
     "html-to-image": "^2.0.0",
     "jspdf": "^4.2.1",
+    "mermaid": "^11",
     "next": "16.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

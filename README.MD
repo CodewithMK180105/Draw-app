@@ -9,7 +9,7 @@ Use Node 22, pnpm 9, PostgreSQL and Cloudinary. Run from the repository root.
 1. Run `pnpm install --frozen-lockfile`.
 2. If no root `.env` exists, copy `.env.example` to `.env`. Supply the six required values below. Never commit credentials.
 3. Run `pnpm dev`. The API creates km_google_accounts, legacy km_accounts and km_boards on startup using apps/http-backend/schema.sql. The database role needs table creation privileges. No Prisma migration is needed for these tables.
-4. Open http://localhost:3000. Select Open workspace, then Continue with Google. Try the demo opens a local practice board without sign-in. The same action registers a new account. Old sessions are invalid and existing boards are retained under their original owners.
+4. Open http://localhost:3000. Choose Open workspace to visit /boards. Continue with Google signs in or registers a new account. Try the demo opens a local practice board without sign-in. Old sessions are invalid and existing boards are retained under their original owners.
 
 Create a Google OAuth Web application client in Google Cloud Console. Add http://localhost:3000 to Authorized JavaScript origins. Set GOOGLE_CLIENT_ID in the root .env and restart the API. No client secret is needed.
 
@@ -33,3 +33,27 @@ Open Collaborate to see participants and copy an editor or viewer link. Send it 
 ## Checks
 
 Run `pnpm --filter web build`, `pnpm --filter web lint` and `node --check apps/http-backend/server.mjs`. With servers running, use `node apps/web/smoke.mjs` for the two-client access test and `node apps/web/browser-test.mjs` for a Chrome workflow. Chrome uses simulated identity and Socket.IO responses. The smoke test verifies rejected authentication and only runs the two-user board test with TEST_OWNER_TOKEN and TEST_EDITOR_TOKEN set to two distinct valid application sessions.
+
+## Markdown diagrams
+
+Import a .md or .markdown file, or paste the source into a Markdown card. Cards support up to 1,000,000 bytes of text. Put diagrams in fenced Mermaid blocks. For example,
+
+```mermaid
+flowchart LR
+  Web --> API --> Queue[(Redis)]
+```
+
+Long previews scroll in the editor. Very tall canvas images are scaled down, and Edit card reopens the full source. Invalid diagrams show a syntax message and the original block.
+
+## Phase 1 pytest suite
+
+Use Python 3.11+, local Chrome and the installed workspace dependencies. From PowerShell at the repository root run
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r tests/requirements.txt
+pnpm --filter web build
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
+
+The suite starts Next.js on localhost port 3188 and a separate Socket.IO process on a temporary loopback port. PostgreSQL runs in memory with PGlite. Google identity and Cloudinary uploads use test fixtures. The standalone browser regression uses simulated socket responses. No production credentials are needed.

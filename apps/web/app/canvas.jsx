@@ -1,3 +1,4 @@
+import { Loader } from "./loader";
 import { Icon } from "./brand";
 import Choice from "./choice";
 import { useState, useRef, useEffect } from "react";
@@ -210,7 +211,9 @@ export default function Canvas({ board, socket, request, dark, theme }) {
         .off("disconnect", offline);
     };
   }, [api]);
+  const [exporting, setExporting] = useState(false);
   async function saveAs(format) {
+    setExporting(true);
     try {
       const opts = {
         elements: api.getSceneElements(),
@@ -236,6 +239,8 @@ export default function Canvas({ board, socket, request, dark, theme }) {
       pdf.save(title + ".pdf");
     } catch (e) {
       alert(e.message);
+    } finally {
+      setExporting(false);
     }
   }
   function insert(dataURL, customData) {
@@ -269,7 +274,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
                 width: w,
                 height: h,
                 x: (width / zoom.value - w) / 2 - scrollX,
-                y: (height / zoom.value - h) / 2 - scrollY,
+                y: Math.max(80, (height / zoom.value - h) / 2) - scrollY,
               },
             ]),
           ],
@@ -302,10 +307,11 @@ export default function Canvas({ board, socket, request, dark, theme }) {
         );
         return;
       }
-      if (f.size > 100000) throw Error("Choose a source file under 100 KB");
+      if (f.size > 1000000) throw Error("Choose a source file up to 1 MB");
       const lang =
         {
           md: "Markdown",
+          markdown: "Markdown",
           py: "python",
           cpp: "cpp",
           cc: "cpp",
@@ -313,7 +319,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
           hpp: "cpp",
           go: "go",
           java: "java",
-        }[f.name.split(".").pop()] || "javascript";
+        }[f.name.toLowerCase().split(".").pop()] || "javascript";
       setCard({ lang, text: await f.text() });
     } catch (e) {
       alert(e.message);
@@ -332,7 +338,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
         <button
           onClick={() => {
             if (!sync.busy && !Object.keys(sync.pending).length)
-              location.hash = "boards";
+              location.assign("/boards");
             else alert("Wait for changes to save.");
           }}
         >
@@ -345,7 +351,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
           onClick={flush}
         >
           {status === "Saved" && <Icon name="check" size={15} />}
-          {status}
+          {status === "Saving…" ? <Loader label="Saving" /> : status}
         </button>
         <span />
         <div className="boardTools">
@@ -368,7 +374,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
                 <input
                   hidden
                   type="file"
-                  accept=".kmn,.md,.cpp,.cc,.hpp,.h,.java,.py,.go,.js,.mjs,.cjs"
+                  accept=".kmn,.md,.markdown,.cpp,.cc,.hpp,.h,.java,.py,.go,.js,.mjs,.cjs"
                   onChange={(e) => {
                     openFile(e.target.files[0]);
                     e.target.value = "";
@@ -401,6 +407,11 @@ export default function Canvas({ board, socket, request, dark, theme }) {
         </button>
       </header>
       <div className="stage">
+        {(!api || exporting) && (
+          <div className="waitScreen">
+            <Loader label={exporting ? "Preparing export" : "Opening canvas"} />
+          </div>
+        )}
         <Excalidraw
           excalidrawAPI={setApi}
           theme={dark ? "dark" : "light"}
@@ -439,7 +450,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
                   join this board live.
                 </p>
                 {Object.entries(links).map(([role, k]) => {
-                  const url = location.origin + "/#id=" + id + "&key=" + k;
+                  const url = location.origin + "/boards/" + id + "#key=" + k;
                   return (
                     <div key={role} className="invite">
                       <b>{role === "editor" ? "Can edit" : "View only"}</b>

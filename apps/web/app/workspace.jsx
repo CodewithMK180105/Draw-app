@@ -1,3 +1,7 @@
+import { useParams } from "next/navigation";
+import { ThemeSwitch, useDark } from "./theme";
+import { Sketchbook } from "./landing";
+import { Loader } from "./loader";
 import { Brand, Icon } from "./brand";
 import { useEffect, useState, useRef } from "react";
 import { io } from "socket.io-client";
@@ -22,7 +26,7 @@ export function request(action, data = {}) {
 }
 function GoogleLogin({ login }) {
   const host = useRef(null);
-  const [message, setMessage] = useState("Loading Google sign-in…");
+  const [message, setMessage] = useState(null);
   useEffect(() => {
     let active = true;
     const script = document.createElement("script");
@@ -63,10 +67,22 @@ function GoogleLogin({ login }) {
   }, []);
   return (
     <form onSubmit={(e) => e.preventDefault()}>
-      <h2>Open your workspace</h2>
-      <p>Sign in or create an account with Google.</p>
+      <div className="loginMark">
+        <Icon name="pen" size={26} />
+      </div>
+      <small>KEEP MY NOTES</small>
+      <h2>Welcome in.</h2>
+      <p>
+        Sign in with Google to open your boards. New here? Your first sign-in
+        creates your account.
+      </p>
       <div ref={host} />
-      {message && <p role="status">{message}</p>}
+      {message === null ? (
+        <Loader label="Loading Google sign-in" />
+      ) : (
+        message && <p role="status">{message}</p>
+      )}
+      <a href="/#demo">Try the demo first →</a>
     </form>
   );
 }
@@ -74,16 +90,23 @@ export default function Workspace() {
   const [account, setAccount] = useState(null),
     [board, setBoard] = useState(null),
     [error, setError] = useState(""),
-    [dark, setDark] = useState(localStorage.theme === "dark");
+    dark = useDark();
+  const { id: boardId } = useParams();
+  const [query, search] = useState("");
+  const [sort, setSort] = useState("recent");
+  const [loading, setLoading] = useState(!!localStorage.kmn);
   function attempt(fn) {
     setError("");
-    fn().catch((e) => setError(e.message));
+    setLoading(true);
+    return fn()
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
   }
   function refresh() {
-    attempt(async () => {
+    return attempt(async () => {
       setBoard(null);
       const params = new URLSearchParams(location.hash.slice(1));
-      const id = params.get("id"),
+      const id = boardId,
         key = params.get("key");
 
       if (!localStorage.kmn) return;
@@ -103,8 +126,8 @@ export default function Workspace() {
   }
   useEffect(() => {
     function closed(id) {
-      if (location.hash.includes(id)) {
-        location.hash = "boards";
+      if (boardId === id) {
+        location.replace("/boards");
         alert("Board closed or sharing links reset.");
       }
     }
@@ -119,7 +142,7 @@ export default function Workspace() {
   function login(action, data) {
     attempt(async () => {
       localStorage.kmn = await request(action, data);
-      refresh();
+      await refresh();
     });
   }
   const [editing, setEditing] = useState(null);
@@ -136,7 +159,7 @@ export default function Workspace() {
     try {
       const result = await request(action, { id, title: title.trim() });
       setEditing(null);
-      if (action === "create") location.hash = "id=" + result.id;
+      if (action === "create") location.assign("/boards/" + result.id);
       else refresh();
     } catch (err) {
       setEditing({ ...editing, error: err.message });
@@ -144,19 +167,18 @@ export default function Workspace() {
       setSaving(false);
     }
   }
-  const theme = (
-    <button
-      onClick={() => {
-        localStorage.theme = dark ? "light" : "dark";
-        setDark(!dark);
-      }}
-    >
-      {dark ? "☀ Light" : "☾ Dark"}
-    </button>
+  const theme = <ThemeSwitch />;
+  const boards = (account?.boards || []).filter((b) =>
+    b.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
+  if (sort === "name") boards.sort((a, b) => a.title.localeCompare(b.title));
   return (
     <main className={dark ? "km night" : "km"}>
-      {board ? (
+      {loading ? (
+        <div className="waitScreen">
+          <Loader label="Opening workspace" />
+        </div>
+      ) : board ? (
         <Canvas {...{ board, socket, request, dark, theme }} />
       ) : (
         <>
@@ -169,7 +191,6 @@ export default function Workspace() {
                 onClick={() => {
                   delete localStorage.kmn;
                   location.replace("/");
-                  location.reload();
                 }}
               >
                 Sign out
@@ -178,17 +199,52 @@ export default function Workspace() {
           </header>
           {error && (
             <p role="alert">
-              {error} <a href="#boards">Back to boards</a>
+              {error} <a href="/boards">Back to boards</a>
             </p>
           )}
           {account ? (
             <section className="home">
-              <small>PERSONAL WORKSPACE · {account.name}</small>
-              <div className="row">
-                <h1>My boards</h1>
-                <button className="primary" onClick={() => change("create")}>
-                  ＋ New board
-                </button>
+              <div className="dashboardHero">
+                <div>
+                  <small>PERSONAL WORKSPACE</small>
+                  <h1>
+                    Welcome, <em>{account.name.split(" ")[0]}.</em>
+                  </h1>
+                  <button className="primary" onClick={() => change("create")}>
+                    ＋ New board
+                  </button>
+                </div>
+                <div className="deskArt" aria-hidden="true">
+                  <div>
+                    <Icon name="diagram" size={50} />
+                  </div>
+                  <div>
+                    <Icon name="code" size={48} />
+                  </div>
+                  <div>
+                    <Icon name="pen" size={50} />
+                  </div>
+                </div>
+              </div>
+              <div className="boardFilters">
+                <h2>
+                  My boards <small>{account.boards.length}</small>
+                </h2>
+                <input
+                  type="search"
+                  aria-label="Search boards"
+                  placeholder="Search boards…"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+                <select
+                  value={sort}
+                  aria-label="Sort boards"
+                  onChange={(e) => setSort(e.target.value)}
+                >
+                  <option value="recent">Last updated</option>
+                  <option value="name">Name A–Z</option>
+                </select>
               </div>
               {editing && (
                 <div className="veil">
@@ -241,13 +297,15 @@ export default function Workspace() {
                           className="primary"
                           disabled={saving || !editing.title.trim()}
                         >
-                          {saving
-                            ? "Saving…"
-                            : {
-                                create: "Create board",
-                                rename: "Save changes",
-                                delete: "Delete permanently",
-                              }[editing.action]}
+                          {saving ? (
+                            <Loader label="Saving" />
+                          ) : (
+                            {
+                              create: "Create board",
+                              rename: "Save changes",
+                              delete: "Delete permanently",
+                            }[editing.action]
+                          )}
                         </button>
                       </div>
                     </form>
@@ -255,11 +313,15 @@ export default function Workspace() {
                 </div>
               )}
               <div className="cards">
-                {account.boards.map((b) => (
+                {boards.map((b) => (
                   <article key={b.id}>
-                    <a href={"#id=" + b.id}>
+                    <a href={"/boards/" + b.id}>
                       <div className="cover">
-                        <Icon name="diagram" size={44} />
+                        <div className="miniSketch">
+                          <span />
+                          <Icon name="arrow" size={32} />
+                          <span />
+                        </div>
                       </div>
                       <b>{b.title}</b>
                     </a>
@@ -276,19 +338,23 @@ export default function Workspace() {
                   </article>
                 ))}
               </div>
+              {!boards.length && account.boards.length > 0 && (
+                <p>
+                  No matching boards.{" "}
+                  <button onClick={() => search("")}>Clear search</button>
+                </p>
+              )}
               {!account.boards.length && (
                 <p>Your workspace is empty. Create a board to start drawing.</p>
               )}
             </section>
           ) : (
             <section className="entry">
-              <div>
-                <small>KEEP MY NOTES / WORKSPACE</small>
+              <div className="authIllustration">
+                <Sketchbook />
                 <h1>
-                  Think on a<br />
-                  shared canvas.
+                  Your ideas, <em>in orbit.</em>
                 </h1>
-                <p>Sketch diagrams, write notes and explore code together.</p>
               </div>
               <GoogleLogin login={login} />
             </section>

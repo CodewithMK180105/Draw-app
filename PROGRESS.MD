@@ -4,6 +4,13 @@ Phase 1 is in development. The local build runs. Cloudinary upload access is blo
 
 ## Verification log
 
+- [x] Production web build and lint completed. Pytest passed 64 cases in 67.09 seconds, including 54 API and 10 browser cases. Covered separate sessions, permissions, concurrent edits to distinct elements, reconnect, uploads with a simulated provider, drawing history, imports, export, theme persistence at four widths and route migration.
+- [x] Updated the homepage, sign-in experience and searchable dashboard. Kept compatibility with older invitation URLs.
+- [ ] Separately verify live Google and Cloudinary integration, simultaneous changes to the same object, stylus input and large-board performance.
+
+- [x] Verify a Markdown card taller than 8,000 pixels with a Mermaid flowchart, full source after simulated reload, three exports and a React flushSync console check.
+- [x] Check the interactive feature showcase at desktop and mobile widths.
+
 - [x] Add responsive homepage, page-turn sketchbook, interactive practice board, workspace navigation and redesigned editor controls. Verify page turn, drawing, undo, reset and editor entry with the Chrome test.
 
 - [x] Add Google-only login, reject guest and password access, expose live participants and role links, and add accessible dropdowns.

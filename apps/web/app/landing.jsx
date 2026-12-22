@@ -1,3 +1,4 @@
+import { ThemeSwitch, useDark } from "./theme";
 import { useState, useRef } from "react";
 import { Brand, Icon } from "./brand";
 const tools = [
@@ -86,39 +87,58 @@ function Rocket() {
     </svg>
   );
 }
-function Sketchbook() {
+function Leaf({ page }) {
+  return (
+    <div className="sheet">
+      <div className="sheetTop">
+        PROJECT ORBIT <span>0{page + 1} / 03</span>
+      </div>
+      {page === 0 ? (
+        <Rocket />
+      ) : page === 1 ? (
+        <div className="flow">
+          <b>Launch plan</b>
+          <span>Prototype</span>↓<span>Flight test</span>↓<span>Lift off!</span>
+        </div>
+      ) : (
+        <pre className="orbitCode">
+          <b>function</b> launch() {"{"}
+          <br /> <b>const</b> ready = checkFuel();
+          <br /> <b>if</b> (ready) liftOff();
+          <br />
+          {"}"}
+        </pre>
+      )}
+    </div>
+  );
+}
+export function Sketchbook() {
+  const [flipping, flip] = useState(false);
+  function next() {
+    if (flipping) return;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) flip(true);
+    setPage((old) => (old + 1) % 3);
+  }
+
   const [page, setPage] = useState(0);
   return (
-    <div className="bookWrap">
+    <div className={"bookWrap" + (flipping ? " turning" : "")}>
       <div className="book">
-        <div className="sheet" key={page}>
-          <div className="sheetTop">
-            PROJECT ORBIT <span>0{page + 1} / 03</span>
+        <Leaf page={page} />
+        {flipping && (
+          <div
+            aria-hidden="true"
+            className="paperTurn"
+            onAnimationEnd={(e) => {
+              if (e.target === e.currentTarget) flip(false);
+            }}
+          >
+            <Leaf page={(page + 2) % 3} />
+            <div className="verso" />
           </div>
-          {page === 0 ? (
-            <Rocket />
-          ) : page === 1 ? (
-            <div className="flow">
-              <b>Launch plan</b>
-              <span>Prototype</span>↓<span>Flight test</span>↓
-              <span>Lift off!</span>
-            </div>
-          ) : (
-            <pre className="orbitCode">
-              <b>function</b> launch() {"{"}
-              <br /> <b>const</b> ready = checkFuel();
-              <br /> <b>if</b> (ready) liftOff();
-              <br />
-              {"}"}
-            </pre>
-          )}
-        </div>
+        )}
         <div className="rings" />
-        <button
-          className="turn"
-          onClick={() => setPage((page + 1) % 3)}
-          aria-label="Turn notebook page"
-        >
+        <button className="turn" onClick={next} aria-label="Turn notebook page">
           <Icon name="arrow" />
         </button>
       </div>
@@ -236,9 +256,95 @@ function Demo() {
     </section>
   );
 }
+function FlightDesk() {
+  const [index, select] = useState(0);
+  return (
+    <div className="flightDesk">
+      <div className="chapters">
+        {tools.map(([icon, title, body], i) => (
+          <button
+            key={icon}
+            aria-pressed={i === index}
+            onClick={() => select(i)}
+          >
+            <span>0{i + 1}</span>
+            <strong>{title}</strong>
+            <Icon name="arrow" />
+            {i === index && <p>{body}</p>}
+          </button>
+        ))}
+      </div>
+      <div className="studio">
+        <div className="folio">
+          <span>ORBIT / FIELD NOTES</span>
+          <span>0{index + 1} — 04</span>
+        </div>
+        <div className="specimen" key={index}>
+          {index === 0 ? (
+            <div className="journal">
+              <small>FLIGHT LOG / 08:30</small>
+              <b>Test flight</b>
+              <p>
+                Check the <mark>landing route</mark> before launch.
+              </p>
+              <div>✓ &nbsp; Fuel levels</div>
+              <div>□ &nbsp; Wind speed</div>
+            </div>
+          ) : index === 1 ? (
+            <div className="route">
+              <b>Ready?</b>
+              <Icon name="arrow" size={35} />
+              <b>Launch</b>
+              <Icon name="arrow" size={35} />
+              <b>Orbit</b>
+            </div>
+          ) : index === 2 ? (
+            <pre>
+              <small>flight.js</small>
+              <br />
+              <b>const</b> altitude = <em>120</em>;<br />
+              <b>if</b> (altitude &gt; <em>100</em>) {"{"}
+              <br /> enterOrbit();
+              <br />
+              {"}"}
+            </pre>
+          ) : (
+            <div className="review">
+              <i>Maya</i>
+              <div>Ready for launch?</div>
+              <div>All systems go!</div>
+              <i>Leo</i>
+            </div>
+          )}
+        </div>
+        <svg
+          className="flightPath"
+          viewBox="0 0 600 135"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            id="flightLine"
+            d="M-20 118C126 145 300 28 194 32S241 197 425 66Q513 2 602 31"
+            stroke="#ffce68"
+            strokeDasharray="6 7"
+            strokeWidth="1.6"
+          />
+          <g fill="#ffba29" stroke="#351832" strokeWidth="1.5">
+            <path d="M25 0L-18 -16L-10 0L-18 16Z M-10 0H25" />
+            <animateMotion dur="8s" rotate="auto" repeatCount="indefinite">
+              <mpath href="#flightLine" />
+            </animateMotion>
+          </g>
+        </svg>
+      </div>
+    </div>
+  );
+}
 export default function Landing() {
   return (
-    <div className="landing">
+    <div className={useDark() ? "landing midnight" : "landing"}>
+      <div className="sky" aria-hidden="true" />
       <nav className="wrap">
         <Brand />
         <div>
@@ -246,7 +352,8 @@ export default function Landing() {
           <a href="#demo">Demo</a>
           <a href="#steps">How it works</a>
         </div>
-        <a className="pill" href="#boards">
+        <ThemeSwitch />
+        <a className="pill" href="/boards">
           Open workspace <Icon name="arrow" />
         </a>
       </nav>
@@ -265,7 +372,7 @@ export default function Landing() {
             infinite whiteboard.
           </p>
           <div className="actions">
-            <a className="pill gold" href="#boards">
+            <a className="pill gold" href="/boards">
               Get started <Icon name="arrow" />
             </a>
             <a className="watch" href="#demo">
@@ -279,15 +386,7 @@ export default function Landing() {
       <section id="features" className="wrap">
         <small>FEATURES</small>
         <h2>Room for every idea.</h2>
-        <div className="toolGrid">
-          {tools.map(([icon, title, body]) => (
-            <article key={icon}>
-              <Icon name={icon} size={28} />
-              <h3>{title}</h3>
-              <p>{body}</p>
-            </article>
-          ))}
-        </div>
+        <FlightDesk />
       </section>
       <Demo />
       <section className="wrap" id="steps">
@@ -318,7 +417,7 @@ export default function Landing() {
       </section>
       <div className="wrap finish">
         <h2>What will you sketch first?</h2>
-        <a className="pill" href="#boards">
+        <a className="pill" href="/boards">
           Open workspace <Icon name="arrow" />
         </a>
       </div>

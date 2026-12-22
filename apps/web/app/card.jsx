@@ -1,3 +1,5 @@
+import { MarkdownBlock, snapshot } from "./document";
+import { Loader } from "./loader";
 import Choice from "./choice";
 import CodeMirror from "@uiw/react-codemirror";
 import { javascript } from "@codemirror/lang-javascript";
@@ -22,7 +24,7 @@ import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import hljs from "highlight.js";
 import "highlight.js/styles/github.css";
-import { toPng } from "html-to-image";
+
 export default function Card({ initial, close, insert, renderOnly }) {
   const [data, set] = useState({
     text: "",
@@ -33,6 +35,7 @@ export default function Card({ initial, close, insert, renderOnly }) {
     marks: [],
     ...initial,
   });
+  const [pending, setPending] = useState(false);
   const input = useRef(null),
     preview = useRef(null);
   const {
@@ -79,7 +82,7 @@ export default function Card({ initial, close, insert, renderOnly }) {
   const content = (
     <div
       className={code ? "preview snippet" : "preview"}
-      ref={preview}
+      ref={renderOnly ? renderOnly : preview}
       style={{
         fontFamily: face,
         tabSize: spaces,
@@ -94,7 +97,12 @@ export default function Card({ initial, close, insert, renderOnly }) {
       {lang === "Note" ? (
         <div style={{ whiteSpace: "pre-wrap" }}>{note()}</div>
       ) : lang === "Markdown" ? (
-        <Markdown remarkPlugins={[gfm]} skipHtml disallowedElements={["img"]}>
+        <Markdown
+          components={{ pre: MarkdownBlock }}
+          remarkPlugins={[gfm]}
+          skipHtml
+          disallowedElements={["img"]}
+        >
           {text}
         </Markdown>
       ) : (
@@ -121,29 +129,30 @@ export default function Card({ initial, close, insert, renderOnly }) {
             change={(v) => field("lang", v)}
           />
           <span style={{ flex: 1 }} />
-          <button onClick={close}>Cancel</button>
+          <button disabled={pending} onClick={close}>
+            Cancel
+          </button>
           <button
             className="primary"
-            disabled={!text.trim()}
+            disabled={pending || !text.trim()}
             onClick={async () => {
               try {
-                if (preview.current.offsetHeight > 8000)
-                  throw Error("Split long content into smaller cards");
-                insert(
-                  await toPng(preview.current, {
-                    pixelRatio: 1,
-                    skipFonts: true,
-                  }),
-                  {
-                    kmn: { ...data, previewWidth: preview.current.offsetWidth },
-                  },
-                );
+                setPending(true);
+                setError("");
+                const node = preview.current;
+                if (new TextEncoder().encode(text).length > 1000000)
+                  throw Error("Cards support up to 1 MB of text.");
+                const image = await snapshot(node);
+                insert(image, {
+                  kmn: { ...data, previewWidth: preview.current.offsetWidth },
+                });
               } catch (e) {
+                setPending(false);
                 setError(e.message);
               }
             }}
           >
-            Save card
+            {pending ? <Loader label="Rendering" /> : "Save card"}
           </button>
         </div>
         <div className="row">
@@ -278,7 +287,7 @@ export default function Card({ initial, close, insert, renderOnly }) {
 }
 
 import { createRoot } from "react-dom/client";
-import { flushSync } from "react-dom";
+
 export async function renderCard(initial) {
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;left:-12000px;top:0;pointer-events:none";
@@ -286,9 +295,24 @@ export async function renderCard(initial) {
   document.body.append(host);
   const root = createRoot(host);
   try {
-    await Promise.resolve();
-    flushSync(() => root.render(<Card initial={initial} renderOnly />));
-    return await toPng(host.firstChild, { pixelRatio: 1, skipFonts: true });
+    const node = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(
+        () => reject(Error("Preview unavailable")),
+        20000,
+      );
+      root.render(
+        <Card
+          initial={initial}
+          renderOnly={(el) => {
+            if (el) {
+              clearTimeout(timeout);
+              resolve(el);
+            }
+          }}
+        />,
+      );
+    });
+    return await snapshot(node);
   } finally {
     root.unmount();
     host.remove();
