@@ -1,3 +1,4 @@
+import Library from "./library";
 import { useParams } from "next/navigation";
 import { ThemeSwitch, useDark } from "./theme";
 import { Sketchbook } from "./landing";
@@ -5,14 +6,13 @@ import { Loader } from "./loader";
 import { Brand, Icon } from "./brand";
 import { useEffect, useState, useRef } from "react";
 import { io } from "socket.io-client";
-import Canvas from "./canvas";
 const socket = io(process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001", {
   transports: ["websocket"],
 });
 export function request(action, data = {}) {
   return new Promise((resolve, reject) =>
     socket
-      .timeout(30000)
+      .timeout(action === "config" || action === "list" ? 6000 : 30000)
       .emit(
         "request",
         { action, data: { ...data, token: localStorage.kmn } },
@@ -86,14 +86,12 @@ function GoogleLogin({ login }) {
     </form>
   );
 }
-export default function Workspace() {
+export default function Workspace({ Canvas }) {
   const [account, setAccount] = useState(null),
     [board, setBoard] = useState(null),
     [error, setError] = useState(""),
     dark = useDark();
   const { id: boardId } = useParams();
-  const [query, search] = useState("");
-  const [sort, setSort] = useState("recent");
   const [loading, setLoading] = useState(!!localStorage.kmn);
   function attempt(fn) {
     setError("");
@@ -120,21 +118,28 @@ export default function Workspace() {
         }
         throw e;
       }
-      if (id) setBoard({ ...(await request("open", { id, key })), id, key });
-      else await request("leave");
+      if (id) {
+        const page = new URLSearchParams(location.search).get("page") || "main";
+        setBoard({
+          ...(await request("open", { id, key, page })),
+          id,
+          key,
+          page,
+        });
+      }
     });
   }
   useEffect(() => {
     function closed(id) {
       if (boardId === id) {
         location.replace("/boards");
-        alert("Board closed or sharing links reset.");
       }
     }
     socket.on("closed", closed);
     window.addEventListener("hashchange", refresh);
     refresh();
     return () => {
+      if (boardId && socket.connected) request("leave").catch(() => {});
       socket.off("closed", closed);
       window.removeEventListener("hashchange", refresh);
     };
@@ -145,33 +150,7 @@ export default function Workspace() {
       await refresh();
     });
   }
-  const [editing, setEditing] = useState(null);
-  const [saving, setSaving] = useState(false);
-  function change(action, b) {
-    setError("");
-    setEditing({ action, id: b?.id, title: b?.title ?? "Untitled board" });
-  }
-  async function submit(e) {
-    e.preventDefault();
-    if (saving) return;
-    const { action, id, title } = editing;
-    setSaving(true);
-    try {
-      const result = await request(action, { id, title: title.trim() });
-      setEditing(null);
-      if (action === "create") location.assign("/boards/" + result.id);
-      else refresh();
-    } catch (err) {
-      setEditing({ ...editing, error: err.message });
-    } finally {
-      setSaving(false);
-    }
-  }
   const theme = <ThemeSwitch />;
-  const boards = (account?.boards || []).filter((b) =>
-    b.title.toLowerCase().includes(query.trim().toLowerCase()),
-  );
-  if (sort === "name") boards.sort((a, b) => a.title.localeCompare(b.title));
   return (
     <main className={dark ? "km night" : "km"}>
       {loading ? (
@@ -179,7 +158,10 @@ export default function Workspace() {
           <Loader label="Opening workspace" />
         </div>
       ) : board ? (
-        <Canvas {...{ board, socket, request, dark, theme }} />
+        <Canvas
+          {...{ board, socket, request, dark, theme }}
+          library={account.boards}
+        />
       ) : (
         <>
           <header>
@@ -203,151 +185,7 @@ export default function Workspace() {
             </p>
           )}
           {account ? (
-            <section className="home">
-              <div className="dashboardHero">
-                <div>
-                  <small>PERSONAL WORKSPACE</small>
-                  <h1>
-                    Welcome, <em>{account.name.split(" ")[0]}.</em>
-                  </h1>
-                  <button className="primary" onClick={() => change("create")}>
-                    ＋ New board
-                  </button>
-                </div>
-                <div className="deskArt" aria-hidden="true">
-                  <div>
-                    <Icon name="diagram" size={50} />
-                  </div>
-                  <div>
-                    <Icon name="code" size={48} />
-                  </div>
-                  <div>
-                    <Icon name="pen" size={50} />
-                  </div>
-                </div>
-              </div>
-              <div className="boardFilters">
-                <h2>
-                  My boards <small>{account.boards.length}</small>
-                </h2>
-                <input
-                  type="search"
-                  aria-label="Search boards"
-                  placeholder="Search boards…"
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
-                />
-                <select
-                  value={sort}
-                  aria-label="Sort boards"
-                  onChange={(e) => setSort(e.target.value)}
-                >
-                  <option value="recent">Last updated</option>
-                  <option value="name">Name A–Z</option>
-                </select>
-              </div>
-              {editing && (
-                <div className="veil">
-                  <section
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="board-heading"
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape" && !saving) setEditing(null);
-                    }}
-                  >
-                    <form onSubmit={submit}>
-                      <h2 id="board-heading">
-                        {
-                          {
-                            create: "New board",
-                            rename: "Rename board",
-                            delete: "Delete board?",
-                          }[editing.action]
-                        }
-                      </h2>
-                      {editing.action === "delete" ? (
-                        <p>Permanently delete “{editing.title}”?</p>
-                      ) : (
-                        <label>
-                          Board name
-                          <input
-                            autoFocus
-                            onFocus={(e) => e.target.select()}
-                            required
-                            maxLength={120}
-                            value={editing.title}
-                            disabled={saving}
-                            onChange={(e) =>
-                              setEditing({ ...editing, title: e.target.value })
-                            }
-                          />
-                        </label>
-                      )}
-                      {editing.error && <p role="alert">{editing.error}</p>}
-                      <div className="row">
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => setEditing(null)}
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          className="primary"
-                          disabled={saving || !editing.title.trim()}
-                        >
-                          {saving ? (
-                            <Loader label="Saving" />
-                          ) : (
-                            {
-                              create: "Create board",
-                              rename: "Save changes",
-                              delete: "Delete permanently",
-                            }[editing.action]
-                          )}
-                        </button>
-                      </div>
-                    </form>
-                  </section>
-                </div>
-              )}
-              <div className="cards">
-                {boards.map((b) => (
-                  <article key={b.id}>
-                    <a href={"/boards/" + b.id}>
-                      <div className="cover">
-                        <div className="miniSketch">
-                          <span />
-                          <Icon name="arrow" size={32} />
-                          <span />
-                        </div>
-                      </div>
-                      <b>{b.title}</b>
-                    </a>
-                    <footer>
-                      {new Date(b.updated).toLocaleDateString()}
-                      <span />
-                      <button onClick={() => change("rename", b)}>
-                        Rename
-                      </button>
-                      <button onClick={() => change("delete", b)}>
-                        Delete
-                      </button>
-                    </footer>
-                  </article>
-                ))}
-              </div>
-              {!boards.length && account.boards.length > 0 && (
-                <p>
-                  No matching boards.{" "}
-                  <button onClick={() => search("")}>Clear search</button>
-                </p>
-              )}
-              {!account.boards.length && (
-                <p>Your workspace is empty. Create a board to start drawing.</p>
-              )}
-            </section>
+            <Library {...{ account, request, setAccount }} />
           ) : (
             <section className="entry">
               <div className="authIllustration">

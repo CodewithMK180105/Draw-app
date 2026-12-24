@@ -1,4 +1,13 @@
-import {createServer} from "node:http";
+import { grants, discuss } from "./discussion.mjs";
+import { saveScene } from "./merge.mjs";
+import { contents, changeContents } from "./pages.mjs";
+import {
+  listLibrary,
+  searchContent,
+  folderAction,
+  organize,
+} from "./library.mjs";
+import { createServer } from "node:http";
 import { Server } from "socket.io";
 import pg from "pg";
 import { v2 as cloud } from "cloudinary";
@@ -30,13 +39,13 @@ await pool.query(
 );
 const origin = env.WEB_ORIGIN || "http://localhost:3000";
 const port = Number(env.API_PORT || 3001);
-const http=createServer();
+const http = createServer();
 const io = new Server(http, {
   cors: { origin },
   allowRequest: (req, done) => done(null, req.headers.origin === origin),
   maxHttpBufferSize: 8000000,
 });
-http.listen(port,env.API_HOST, () =>
+http.listen(port, env.API_HOST, () =>
   console.log("KeepMyNotes API listening on " + port),
 );
 
@@ -51,6 +60,15 @@ const check = (ok, message = "Access denied") => {
 };
 io.on("connection", (s) => {
   let current;
+  function onPage(id, page, event, ...args) {
+    for (const sid of io.sockets.adapter.rooms.get(id) || []) {
+      const peer = io.sockets.sockets.get(sid);
+      if (peer && peer !== s && peer.data.page === page) {
+        if (event === "cursor") peer.volatile.emit(event, ...args);
+        else peer.emit(event, ...args);
+      }
+    }
+  }
   function leave() {
     if (current) {
       s.leave(current);
@@ -84,9 +102,11 @@ io.on("connection", (s) => {
             "Google sign-in failed. Please try again.",
           );
           const [account] = await query(
-            "insert into km_google_accounts(id,subject) values($1,$2) on conflict(subject) do update set subject=excluded.subject returning id",
+            "insert into km_google_accounts(id,subject,email,display_name) values($1,$2,$3,$4) on conflict(subject) do update set email=excluded.email,display_name=excluded.display_name returning id",
             randomUUID(),
             identity.sub,
+            identity.email?.toLowerCase(),
+            identity.name || identity.email.split("@")[0],
           );
           return sign(
             account.id,
@@ -101,30 +121,44 @@ io.on("connection", (s) => {
           user?.id && user.provider === "google",
           "Session expired. Continue with Google.",
         );
-        if (action === "list")
-          return {
-            name: user.name,
-            boards: await query(
-              "select id,title,updated from km_boards where owner=$1 order by updated desc",
-              user.id,
-            ),
-          };
+        if (action === "list") return listLibrary(query, user);
+        if (action === "search")
+          return searchContent(query, user.id, data.term, check);
+        if (["newFolder", "renameFolder", "removeFolder"].includes(action))
+          return folderAction(query, user.id, action, data, check);
+        if (action === "organize")
+          return organize(query, user.id, id, data, check);
+        if (action === "preview") {
+          const [row] = await query(
+            "select scene,files from km_boards b where b.id=$1 and (owner=$2 or (trashed_at is null and (exists(select 1 from km_library where member=$2 and board=b.id and access_key in (b.editor,b.viewer)) or exists(select 1 from km_direct where member=$2 and board=b.id))))",
+            id,
+            user.id,
+          );
+          check(row);
+          return row;
+        }
         if (action === "create" || action === "rename") {
           check(
             typeof title === "string" && title.trim() && title.length <= 120,
             "Enter a shorter board name",
           );
-          if (action === "create")
-            return (
-              await query(
-                "insert into km_boards(id,owner,title) values($1,$2,$3) returning id",
-                randomUUID(),
-                user.id,
-                title.trim(),
-              )
-            )[0];
+          if (action === "create") {
+            const [created] = await query(
+              `with created as (
+insert into km_boards(id,owner,title)
+select $1::uuid,$2::uuid,$3::text where $4::uuid is null or exists(select 1 from km_folders where id=$4 and member=$2)
+returning id,owner)
+insert into km_library(member,board,folder) select owner,id,$4 from created returning board as id`,
+              randomUUID(),
+              user.id,
+              title.trim(),
+              data.folder ?? null,
+            );
+            check(created, "Folder unavailable");
+            return created;
+          }
           const renamed = await query(
-            "update km_boards set title=$1,updated=now() where owner=$2 and id=$3 returning id",
+            "update km_boards set title=$1,updated=now() where owner=$2 and id=$3 and trashed_at is null returning id",
             title.trim(),
             user.id,
             id,
@@ -139,14 +173,78 @@ io.on("connection", (s) => {
         }
         check(typeof id === "string" && /^[a-f0-9-]{36}$/.test(id));
         const [b] = await query(
-          "select owner,title,editor,viewer from km_boards where id=$1",
+          "select owner,title,editor,viewer,trashed_at,(select permission from km_direct where member=$2 and board=$1) as permission from km_boards where id=$1",
           id,
+          user.id,
         );
         check(b);
         const owner = b.owner === user.id;
-        const write = owner || key === b.editor;
-        check(write || key === b.viewer);
+        if (action === "restore") {
+          check(owner && b.trashed_at);
+          await query(
+            "update km_boards set trashed_at=null, updated=now() where id=$1 and owner=$2",
+            id,
+            user.id,
+          );
+          return;
+        }
+        if (action === "purge") check(owner && b.trashed_at);
+        else check(!b.trashed_at);
+        if (action === "trash" || action === "delete") {
+          check(owner);
+          await query(
+            "update km_boards set trashed_at=now(),editor=gen_random_uuid(),viewer=gen_random_uuid() where id=$1 and owner=$2",
+            id,
+            user.id,
+          );
+          io.to(id).emit("closed", id);
+          io.in(id).socketsLeave(id);
+          return;
+        }
+        const direct = !key && b.permission;
+        const write = owner || key === b.editor || direct === "editor";
+        check(write || key === b.viewer || direct);
+        const comment = write || direct === "commenter";
+        if (["permissions", "invite", "uninvite"].includes(action)) {
+          check(owner);
+          const result = await grants(query, check, action, data, origin, user);
+          if (action !== "permissions") {
+            for (const sid of io.sockets.adapter.rooms.get(id) || []) {
+              const peer = io.sockets.sockets.get(sid);
+              if (
+                peer?.data.direct &&
+                peer.data.email === data.email.trim().toLowerCase()
+              ) {
+                peer.emit("closed", id);
+                peer.leave(id);
+              }
+            }
+          }
+          return result;
+        }
+        if (action === "trash" || action === "delete") check(owner);
+        const page = data.page ?? "main";
+        check(
+          page === "main" ||
+            (typeof page === "string" && /^[a-f0-9-]{36}$/.test(page)),
+          "Invalid page",
+        );
         if (action === "open") {
+          const pages = await contents(query, id);
+          check(
+            pages.some((p) => p.id === page),
+            "Page not found",
+          );
+          s.data.page = page;
+          s.data.direct = !!direct;
+          s.data.email = direct
+            ? (
+                await query(
+                  "select email from km_google_accounts where id=$1",
+                  user.id,
+                )
+              )[0]?.email
+            : null;
           leave();
           current = id;
           s.join(id);
@@ -156,26 +254,37 @@ io.on("connection", (s) => {
             Math.max(1, user.exp * 1000 - Date.now()),
           );
           const [board] = await query(
-            "select scene,files from km_boards where id=$1 and (owner=$2 or editor::text=$3 or viewer::text=$3)",
+            "select case when $4::text='main' then scene else (select scene from km_pages where board=$1 and id::text=$4) end as scene,files from km_boards where id=$1 and trashed_at is null and (owner=$2 or editor::text=$3 or viewer::text=$3 or exists(select 1 from km_direct where board=$1 and member=$2))",
             id,
             user.id,
             key,
+            page,
           );
           if (!board) {
             s.leave(id);
             check(false);
           }
+          await query(
+            "insert into km_library(member,board,access_key,opened) values($1,$2,$3,now()) on conflict(member,board) do update set access_key=excluded.access_key,opened=now()",
+            user.id,
+            id,
+            owner || direct ? null : key,
+          );
           s.data.name = user.name;
           const people = Array.from(
             io.sockets.adapter.rooms.get(id) || [],
             (sid) => ({
               id: sid,
               name: io.sockets.sockets.get(sid)?.data.name,
+              page: io.sockets.sockets.get(sid)?.data.page,
             }),
           );
           io.to(id).emit("presence", people);
           return {
             ...board,
+            page,
+            pages,
+            comment,
             people,
             title: b.title,
             name: user.name,
@@ -183,44 +292,79 @@ io.on("connection", (s) => {
             links: owner ? { editor: b.editor, viewer: b.viewer } : null,
           };
         }
+        if (["discussion", "comment", "resolve", "readAlert"].includes(action))
+          return discuss(
+            query,
+            check,
+            user,
+            action,
+            data,
+            page,
+            b.owner,
+            comment,
+            () => io.to(id).emit("discussionChanged", id),
+          );
         check(write);
+        if (
+          [
+            "newPage",
+            "renamePage",
+            "bookmark",
+            "boardLink",
+            "removeEntry",
+          ].includes(action)
+        ) {
+          const changed = await changeContents(
+            query,
+            check,
+            user,
+            action,
+            data,
+            page,
+          );
+          const pages = await contents(query, id);
+          io.to(id).emit("contents", id, pages);
+          return { id: changed, pages };
+        }
         if (action === "save") {
           const patch = data.patch;
-          check(
+          const valid = (patch) =>
             patch &&
-              typeof patch === "object" &&
-              !Array.isArray(patch) &&
-              Object.entries(patch).every(
-                ([k, v]) =>
-                  /^[\w-]{1,100}$/.test(k) &&
-                  v.id === k &&
-                  Number.isSafeInteger(v.version) &&
-                  v.version >= 0 &&
-                  [
-                    "rectangle",
-                    "ellipse",
-                    "diamond",
-                    "arrow",
-                    "line",
-                    "freedraw",
-                    "text",
-                    "image",
-                    "frame",
-                  ].includes(v.type) &&
-                  (!v.link || /^https?:\/\//i.test(v.link)),
-              ),
-            "Unsupported element or link",
-          );
-          const rows = await query(
-            "update km_boards set scene=scene || $1::jsonb,updated=now() where id=$2 and (owner=$3 or editor::text=$4) returning id",
-            JSON.stringify(patch),
+            typeof patch === "object" &&
+            !Array.isArray(patch) &&
+            Object.entries(patch).every(
+              ([k, v]) =>
+                /^[\w-]{1,100}$/.test(k) &&
+                v.id === k &&
+                Number.isSafeInteger(v.version) &&
+                v.version >= 0 &&
+                [
+                  "rectangle",
+                  "ellipse",
+                  "diamond",
+                  "arrow",
+                  "line",
+                  "freedraw",
+                  "text",
+                  "image",
+                  "frame",
+                ].includes(v.type) &&
+                (!v.link || /^https?:\/\//i.test(v.link)),
+            );
+          check(valid(patch), "Unsupported element or link");
+          const merged = await saveScene(
+            query,
+            check,
             id,
+            page,
             user.id,
             key,
+            patch,
+            data.base,
+            valid,
           );
-          check(rows.length);
-          s.to(id).emit("patch", id, patch);
-          return;
+          onPage(id, page, "patch", id, merged);
+          return { patch: merged };
         }
         if (action === "upload") {
           const f = data.file;
@@ -248,7 +392,7 @@ io.on("connection", (s) => {
             }),
           };
           const updated = await query(
-            "update km_boards set files=files || $1::jsonb where id=$2 and (owner=$3 or editor::text=$4) returning id",
+            "update km_boards set files=files || $1::jsonb where id=$2 and trashed_at is null and (owner=$3 or editor::text=$4 or exists(select 1 from km_direct where board=$2 and member=$3 and permission='editor')) returning id",
             JSON.stringify({ [f.id]: file }),
             id,
             user.id,
@@ -264,10 +408,10 @@ io.on("connection", (s) => {
           return file;
         }
         check(owner);
-        if (action === "revoke" || action === "delete") {
-          if (action === "delete") {
+        if (action === "revoke" || action === "purge") {
+          if (action === "purge") {
             const [removed] = await query(
-              "delete from km_boards where id=$1 returning files",
+              "delete from km_boards where id=$1 and trashed_at is not null returning files",
               id,
             );
             for (const file of Object.values(removed?.files || {})) {
@@ -304,6 +448,20 @@ io.on("connection", (s) => {
       });
     }
   });
+  s.on("viewport", (v) => {
+    if (
+      current &&
+      s.rooms.has(current) &&
+      [v?.x, v?.y, v?.zoom].every(Number.isFinite) &&
+      v.zoom >= 0.1 &&
+      v.zoom <= 30
+    )
+      onPage(current, s.data.page, "viewport", s.id, {
+        x: v.x,
+        y: v.y,
+        zoom: v.zoom,
+      });
+  });
   s.on("cursor", (p) => {
     if (
       current &&
@@ -311,7 +469,7 @@ io.on("connection", (s) => {
       Number.isFinite(p?.x) &&
       Number.isFinite(p?.y)
     )
-      s.volatile.to(current).emit("cursor", s.id, { ...p, name: s.data.name });
+      onPage(current, s.data.page, "cursor", s.id, { ...p, name: s.data.name });
   });
   s.on("disconnect", () => {
     leave();

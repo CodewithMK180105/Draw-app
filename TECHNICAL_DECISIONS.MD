@@ -16,3 +16,25 @@
 - Legacy database credentials and signing keys must be rotated independently of source cleanup. Review the old plaintext records before migrating any users.
 The root page renders the public homepage. Next.js serves /boards and /boards/[id]. The homepage translates old hash URLs. Only the invitation key stays in a fragment so it is omitted from HTTP route requests. The demo uses local pointer events and SVG, with no persisted user data. Page-turn and sketch animations respect reduced motion.
 Mermaid loads from the installed package on demand. Next copies its browser distribution to the ignored public directory. Strict rendering produces an SVG image. Card snapshots wait for diagram decoding and use an adaptive pixel ratio. Offscreen React roots signal readiness through a DOM ref without synchronous flushing.
+
+## Phase 2.1 workspace organization
+
+The PostgreSQL library has one row per user and board. Opening an invitation remembers its role key. List, thumbnail and content search queries check the stored key against the current board keys. Trash rotates the keys and forces participants out. Restore keeps the replacement keys. There is no automatic purge schedule.
+
+Folder parents are set at creation. Deleting a leaf clears folder assignments through a foreign key. Tags are normalized lowercase strings. Text search scans active JSONB scene elements, excluding deleted objects. Browser thumbnails render saved scenes on demand without recording a board visit. This trades server-side thumbnail infrastructure for browser work and scene transfer. Measure large libraries before adding a search index or thumbnail cache.
+
+## Phase 2.2 canvas organization
+
+Minimap drags use pointer capture and the inverse screen transform from pointer-down so viewport resizing during a drag cannot shift the coordinate mapping. Same-page bookmarks replace the current history entry without remounting the editor.
+
+Keep the main scene in km_boards for backward compatibility. Additional scenes live in km_pages. Opening a page by query parameter reloads the editor to isolate undo history. Scene patches and cursors follow page membership while assets and contents are shared across the board. Bookmarks store viewport coordinates and zoom. Board links store the target ID and label without an invitation key. Group collapse is temporary and local. Editable export includes hidden elements on the active page.
+
+The public tour uses a local illustration and CSS transforms to demonstrate bookmark navigation without accessing private boards. Reduced-motion preferences disable the zoom transition.
+
+The board detail route owns the editor. Visible nonempty previews load their renderers on demand. Session listing and login configuration allow six seconds for an API response. Writes retain the longer timeout.
+
+## Phase 2.3 collaboration
+
+- Store direct email permissions separately from bearer links. Resolve direct access against the verified Google identity and recheck board permissions on requests. Invitations contain the board route without an editor or viewer key.
+- Keep threads attached to element IDs so moves preserve discussion history. Emit board-specific invalidation events and fetch authorized thread data and personal alerts. Viewport updates are ephemeral and page-scoped.
+- The client sends the previous values of changed objects alongside its patch. For divergent versions the API forks two Yjs documents from this common state, merges object properties with Y.Map and native text with Y.Text, then validates the result. A PostgreSQL row revision check retries concurrent commits. The canonical scene remains JSON for compatibility. Same-property scalar changes have one winner. Code cards and nested data are whole values. There is no offline replica or character-level coediting inside the code editor.

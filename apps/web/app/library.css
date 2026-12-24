@@ -1,0 +1,314 @@
+.km .library {
+  width: min(1320px, 93%);
+  padding-top: 28px;
+}
+.library .dashboardHero {
+  padding: 28px 4%;
+}
+.library .deskArt {
+  height: 140px;
+  max-width: 320px;
+}
+.libraryBody {
+  margin-top: 32px;
+  display: grid;
+  grid-template-columns: 205px minmax(0, 1fr);
+  gap: 34px;
+}
+.library aside {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.library aside small {
+  display: block;
+  opacity: 0.68;
+  padding: 10px 12px;
+}
+.km .library aside button {
+  width: 100%;
+  border: none;
+  background: transparent;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.library .folders {
+  overflow: auto;
+  max-height: 45vh;
+}
+.km .library aside button:hover,
+.km .library .flags button:hover {
+  background: var(--paper);
+}
+.km .library button[aria-pressed="true"] {
+  background: #ffe4a0;
+  color: #351832;
+}
+.library .boardFilters {
+  margin: 0 0 22px;
+  flex-wrap: wrap;
+}
+.library .boardFilters h2 {
+  overflow-wrap: anywhere;
+}
+.library .boardFilters input {
+  width: min(100%, 265px);
+}
+.library .cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 304px), 1fr));
+}
+.library .cards article {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.library .cards .previewCover {
+  background-color: #fff;
+  color: #432541;
+  height: 164px;
+  padding: 12px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #dedce3;
+  overflow: hidden;
+}
+.previewCover img {
+  width: 100%;
+  height: 164px;
+  object-fit: contain;
+}
+.previewCover > span {
+  font-size: 14px;
+  color: #716a7a;
+}
+.library .flags {
+  position: absolute;
+  display: flex;
+  right: 18px;
+  top: 18px;
+  gap: 4px;
+}
+.km .library .flags button {
+  font-size: 12px;
+  line-height: 20px;
+  background: var(--paper);
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 9px #3215300f;
+}
+.km .library .flags button:first-child {
+  font-size: 20px;
+}
+.km .library .flags button[aria-pressed="true"] {
+  background: #ffcd61;
+  color: #351832;
+}
+.meta,
+.folderTools,
+.library footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.meta {
+  padding: 6px 8px 12px;
+  color: inherit;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.km .library .meta button {
+  border-radius: 7px;
+  padding: 4px 7px;
+  background: var(--bg);
+  color: inherit;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.folderTools {
+  margin-bottom: 16px;
+}
+.km .library footer {
+  margin-top: auto;
+  gap: 3px;
+  padding: 9px 0 0;
+}
+.library time {
+  margin-right: auto;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.km .library footer button,
+.library summary {
+  padding: 7px 5px;
+  font: 550 12px var(--font-geist-sans);
+  cursor: pointer;
+}
+.library summary {
+  list-style: none;
+}
+.library summary:after {
+  content: " ⌄";
+}
+.library details[open] {
+  position: relative;
+}
+.library details div {
+  position: absolute;
+  bottom: 105%;
+  right: 0;
+  min-width: 145px;
+  padding: 6px;
+  z-index: 3;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 8px 22px #31132e26;
+}
+.km .library details div button {
+  width: 100%;
+  justify-content: flex-start;
+  color: inherit;
+  padding: 10px;
+}
+.km .library .cards article:has(details[open]) {
+  z-index: 4;
+}
+.library dialog {
+  width: min(375px, 78%);
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 26px;
+  overflow-wrap: anywhere;
+}
+.library dialog::backdrop {
+  background: #24153177;
+  backdrop-filter: blur(5px);
+}
+.library dialog h2 {
+  margin-top: 0;
+}
+.library dialog select {
+  width: 100%;
+  margin: 10px 0 24px;
+}
+.library [role="alert"] {
+  color: #c45650;
+}
+.emptyShelf {
+  padding: 60px 20px;
+  text-align: center;
+  border: 1px dashed #aa96b2;
+  border-radius: 18px;
+}
+@media (max-width: 920px) {
+  .libraryBody {
+    grid-template-columns: 100%;
+    gap: 20px;
+  }
+  .library aside {
+    gap: 5px;
+  }
+  .library aside > div {
+    display: flex;
+    align-items: center;
+    overflow: auto;
+  }
+  .km .library aside button {
+    width: auto;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .library .folders div {
+    display: flex;
+  }
+  .library .folders div button {
+    padding-left: 12px !important;
+  }
+  .library .boardFilters input {
+    min-width: 90px;
+  }
+  .library .dashboardHero {
+    padding: 22px;
+  }
+  .library .cards {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr));
+  }
+}
+.library .views,
+.library .folders,
+.library .folders div,
+.library .labels {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.km .library aside button {
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
+}
+.km .library aside button[aria-pressed="true"]:hover {
+  background: #ffda7e;
+}
+.km .library .choice {
+  height: 43px;
+  justify-content: space-between;
+  padding: 0 15px;
+  min-width: 155px;
+  border-radius: 12px;
+}
+.km .library dialog .choice {
+  width: 100%;
+  margin: 10px 0 24px;
+}
+.choice [aria-hidden="true"] {
+  display: inline-flex;
+  align-items: center;
+}
+.choice[data-state="open"] svg {
+  transform: rotate(180deg);
+}
+.options {
+  max-width: min(420px, 85vw);
+  border-radius: 15px;
+  padding: 6px;
+  box-shadow: 0 12px 35px #30133424;
+}
+.options [role="option"] {
+  padding: 11px 13px;
+  overflow-wrap: anywhere;
+  margin: 2px 0;
+}
+.options [data-state="checked"] {
+  color: #351832;
+  background: #ffe4a0;
+}
+.options [data-highlighted] {
+  background: #f1eaf2;
+  color: #351832;
+}
+.options.dim [data-highlighted] {
+  background: #553858;
+  color: #fff;
+}
+.options [data-state="checked"][data-highlighted] {
+  background: #ffda7e;
+  color: #351832;
+}
+@media (max-width: 920px) {
+  .library .views,
+  .library .folders,
+  .library .folders div,
+  .library .labels {
+    flex-direction: row;
+  }
+  .library .folders div {
+    flex-shrink: 0;
+  }
+}

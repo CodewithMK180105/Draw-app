@@ -1,8 +1,20 @@
 # KeepMyNotes progress
 
-Phase 1 is in development. The local build runs. Cloudinary upload access is blocked. Check items only after verification. Record test evidence and remaining limitations with each milestone.
+Phase 2.3 advanced collaboration is implemented. The local build runs. Cloudinary upload access is blocked. Live SMTP delivery remains unverified.
 
 ## Verification log
+
+- [x] Phase 2.3 production build and lint passed. All 122 pytest cases passed in 100.04 seconds, including 98 API and 24 browser cases. Google, Cloudinary and SMTP were simulated.
+
+- [x] Phase 2.2 follow-up. Production build and 24 focused API and Chrome tests passed, including minimap drag, bookmark reload and viewer access across pages.
+
+- [x] Dashboard navigation and editor split. TypeScript and four focused development browser tests passed. Two warm signed-in visits took 0.91 seconds each with isolated local data.
+
+- [x] Homepage board tour, FAQ and mobile navigation. Production build, lint and seven focused Chrome tests passed.
+
+- [x] Phase 2.2 production build and web lint passed. All 102 pytest cases passed in 81.65 seconds, including 20 new API and two new Chrome cases. Google and Cloudinary were simulated with isolated PGlite storage.
+
+- [x] Phase 2.1 production build, web lint and 80 pytest cases passed in the final run (75.64 seconds for pytest). Browser checks covered nested folders, labels, previews, personal preferences, search, archive, trash, restore and shared access revocation. Tests use PGlite and simulated Google and Cloudinary services.
 
 - [x] Production web build and lint completed. Pytest passed 64 cases in 67.09 seconds, including 54 API and 10 browser cases. Covered separate sessions, permissions, concurrent edits to distinct elements, reconnect, uploads with a simulated provider, drawing history, imports, export, theme persistence at four widths and route migration.
 - [x] Updated the homepage, sign-in experience and searchable dashboard. Kept compatibility with older invitation URLs.
@@ -74,8 +86,35 @@ Phase 1 is in development. The local build runs. Cloudinary upload access is blo
 
 ## Phase 2 — Productivity and collaboration
 
-- [ ] Frames, pages, folders, tags and global search.
-- [ ] Comments, mentions, notifications and advanced sharing.
+### Phase 2.1 — Workspace organization
+
+- [x] Personal folders with nested folders, board assignment, renaming and removal.
+- [x] Tags and labels with filtering and normalization.
+- [x] Favorite, pin and archive preferences per account.
+- [x] Recently opened boards and Shared with me.
+- [x] Trash, restore, owner-only purge and invitation invalidation.
+- [x] Global title, label, folder and saved text search.
+- [x] Lazy dashboard thumbnails drawn from saved elements.
+- [ ] Profile large libraries and remote image thumbnails with live Cloudinary access.
+
+### Later milestones
+
+### Phase 2.2 canvas organization
+
+- [x] Multiple pages, named frames and sections, collapsible groups.
+- [x] Bookmarks, minimap, links between boards and table of contents.
+- [x] Dashboard sidebar spacing and themed dropdowns.
+
+### Phase 2.3 advanced collaboration
+
+- [x] Object discussions, threaded replies, mentions, resolve and reopen.
+- [x] Board notifications, email invitations and viewer, commenter and editor permissions.
+- [x] Follow a participant on the current page.
+- [x] Server-side Yjs merging for canvas properties and native text.
+- [ ] Verify delivery with a configured live SMTP sender.
+
+### Remaining Phase 2 work
+
 - [ ] Version history, recovery and offline editing.
 - [ ] PDF annotation, tables, checklists and templates.
 - [ ] Presentation mode and presenter controls.

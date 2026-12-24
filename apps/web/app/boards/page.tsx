@@ -1,16 +1,5 @@
-"use client";
-import { Loader } from "../loader";
+import Workspace from "./client";
 
-import dynamic from "next/dynamic";
-
-const Workspace = dynamic(() => import("../workspace"), {
-  ssr: false,
-  loading: () => (
-    <div className="waitScreen">
-      <Loader label="Loading workspace" />
-    </div>
-  ),
-});
 export default function Boards() {
-  return <Workspace />;
+  return <Workspace Canvas={null} />;
 }

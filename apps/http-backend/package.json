@@ -4,7 +4,7 @@
   "description": "",
   "main": "server.mjs",
   "scripts": {
-    "dev": "node --env-file=../../.env server.mjs",
+    "dev": "node --watch --env-file=../../.env server.mjs",
     "start": "node --env-file-if-exists=../../.env server.mjs",
     "build": "node --check server.mjs"
   },
@@ -15,8 +15,10 @@
     "express": "^5.2.1",
     "google-auth-library": "^11.4.1",
     "jsonwebtoken": "^9.0.3",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",

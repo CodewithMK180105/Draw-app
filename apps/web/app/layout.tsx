@@ -3,6 +3,9 @@ import localFont from "next/font/local";
 import "./globals.css";
 import "./design.css";
 import "./workspace.css";
+import "./library.css";
+import "./navigation.css";
+import "./tour.css";
 
 const geistSans = localFont({
   src: "./fonts/GeistVF.woff",

@@ -50,3 +50,58 @@ Phase 4 — Advanced Features
 - [ ] Advanced presentation tools.
 - [ ] Third-party integrations.
 - [ ] Plugin ecosystem.
+
+
+Phase 2 — Productivity and Collaboration
+I recommend dividing Phase 2 into six milestones.
+Phase 2.1 — Workspace organization
+- Folders and nested folders.
+- Tags and labels.
+- Favorite and pinned boards.
+- Recent boards.
+- Shared with me.
+- Archive, trash and restore.
+- Global search.
+- Actual board preview thumbnails.
+Phase 2.2 — Canvas organization
+- Multiple pages within a board.
+- Named frames and sections.
+- Collapsible groups.
+- Canvas bookmarks.
+- Minimap.
+- Links between boards.
+- Table of contents.
+Phase 2.3 — Advanced collaboration
+- Comments on canvas objects.
+- Threaded replies.
+- User mentions.
+- Resolve and reopen discussions.
+- Notifications.
+- Email invitations.
+- Advanced sharing permissions.
+- Follow another participant's viewport.
+- Conflict-free collaborative editing using Yjs.
+Phase 2.4 — Advanced note-taking
+- PDF upload and annotation.
+- Interactive tables.
+- Checklists.
+- Sticky notes.
+- Mathematical equations using LaTeX.
+- Slash commands.
+- Reusable components and templates.
+Phase 2.5 — Data reliability
+- Version history.
+- Named checkpoints.
+- Restore previous versions.
+- Offline editing.
+- Automatic synchronization after reconnection.
+- Browser crash recovery.
+- Activity history.
+Phase 2.6 — Presentation and testing
+- Presentation mode.
+- Frame-based slides.
+- Laser pointer.
+- Presenter controls.
+- Smooth presentation transitions.
+- Performance optimization.
+- Comprehensive pytest and regression testing.

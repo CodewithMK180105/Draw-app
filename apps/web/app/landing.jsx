@@ -1,6 +1,8 @@
 import { ThemeSwitch, useDark } from "./theme";
+import Link from "next/link";
 import { useState, useRef } from "react";
 import { Brand, Icon } from "./brand";
+import { BoardTour, Questions } from "./tour";
 const tools = [
   [
     "note",
@@ -350,12 +352,13 @@ export default function Landing() {
         <div>
           <a href="#features">Features</a>
           <a href="#demo">Demo</a>
-          <a href="#steps">How it works</a>
+          <a href="#tour">Board tour</a>
+          <a href="#faq">FAQ</a>
         </div>
         <ThemeSwitch />
-        <a className="pill" href="/boards">
+        <Link className="pill" href="/boards">
           Open workspace <Icon name="arrow" />
-        </a>
+        </Link>
       </nav>
       <section className="hero wrap">
         <div>
@@ -372,9 +375,9 @@ export default function Landing() {
             infinite whiteboard.
           </p>
           <div className="actions">
-            <a className="pill gold" href="/boards">
+            <Link className="pill gold" href="/boards">
               Get started <Icon name="arrow" />
-            </a>
+            </Link>
             <a className="watch" href="#demo">
               <Icon name="play" size={15} />
               Try the demo
@@ -389,6 +392,7 @@ export default function Landing() {
         <FlightDesk />
       </section>
       <Demo />
+      <BoardTour />
       <section className="wrap" id="steps">
         <small>HOW IT WORKS</small>
         <h2>From first line to shared plan.</h2>
@@ -415,17 +419,21 @@ export default function Landing() {
           ))}
         </div>
       </section>
+      <Questions />
       <div className="wrap finish">
         <h2>What will you sketch first?</h2>
-        <a className="pill" href="/boards">
+        <Link className="pill" href="/boards">
           Open workspace <Icon name="arrow" />
-        </a>
+        </Link>
       </div>
       <footer className="wrap">
         <Brand />
         <a href="#features">Features</a>
         <a href="#demo">Demo</a>
         <a href="#steps">How it works</a>
+        <a href="#tour">Board tour</a>
+        <a href="#faq">FAQ</a>
+        <a href="#top">Back to top ↑</a>
       </footer>
     </div>
   );

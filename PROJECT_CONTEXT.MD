@@ -29,3 +29,21 @@ The public homepage includes an interactive sketchbook and a temporary practice 
 The interactive feature showcase uses the Orbit example across notes, diagrams, code and collaboration. Markdown cards support Mermaid diagrams and retain full editable text independently of the scaled canvas preview.
 
 The homepage, dashboard, Google login and canvas share the system theme until a user selects a preference. Board search and sorting are local to the dashboard.
+
+## Phase 2.1 workspace
+
+A user can organize both owned and shared boards without affecting other members. Board owners control trash, recovery and permanent deletion. The dashboard loads thumbnails for visible boards from saved content.
+
+## Phase 2.2 canvas organization
+
+Bookmark navigation retains the current invitation and page. Selecting a saved view updates the URL so a reload restores its center and zoom.
+
+Existing boards open on Page 1. The contents panel lists pages, shared bookmarks and board links, with frames, sections and groups for the active page. Viewers can navigate and fold groups locally. Editors can change the outline. A link requires independent access to its destination. Dashboard sorting and folder moves use the same themed dropdown.
+
+The public homepage includes an interactive launch board tour and a keyboard-accessible FAQ. Neither requires sign-in.
+
+## Phase 2.3 collaboration
+
+Object discussions are scoped to a board and page. Signed-in viewers read them. Commenters can start, reply, resolve and reopen discussions while the canvas remains read-only. Owners manage email grants. Editors can also modify the scene. In-app alerts cover new discussions for owners, mentions and replies for participants. The comments button shows the unread count for the open board. Follow mode tracks the center and zoom of one participant on the same page.
+
+The API now stores the verified Google email and display name at login. Only the owner receives the email grant list. SMTP delivery is optional. Automated tests substitute Google, Cloudinary and the mail transport.

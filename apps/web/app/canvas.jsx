@@ -1,3 +1,6 @@
+import { Access, Discussion, useFollow } from "./team";
+import Navigation from "./navigation";
+import { orderScene } from "./scene-order";
 import { Loader } from "./loader";
 import { Icon } from "./brand";
 import Choice from "./choice";
@@ -22,14 +25,39 @@ function download(blob, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-export default function Canvas({ board, socket, request, dark, theme }) {
+export default function Canvas({
+  board,
+  socket,
+  request,
+  dark,
+  theme,
+  library,
+}) {
   const { id, key, write, title, links } = board;
-  const call = (action, data) => request(action, { id, key, ...data });
+  const [nav, setNav] = useState(false);
+  const [pages, setPages] = useState(
+    board.pages || [{ id: "main", title: "Page 1" }],
+  );
+  const call = (action, data) =>
+    request(action, { id, key, page: board.page, ...data });
+  useEffect(() => {
+    const updatePages = (room, rows) => {
+      if (room === id) setPages(rows);
+    };
+    socket.on("contents", updatePages);
+    return () => {
+      socket.off("contents", updatePages);
+    };
+  }, [socket, id]);
   const [api, setApi] = useState(null),
     [status, setStatus] = useState(write ? "Saved" : "View only"),
     [card, setCard] = useState(null),
     [share, setShare] = useState(false);
   const [people, setPeople] = useState(board.people || []);
+  const [following, follow] = useFollow(api, socket, people, board.page);
+  const [comments, setComments] = useState(() =>
+    new URLSearchParams(location.search).has("thread"),
+  );
   const [copy, setCopy] = useState("");
   const [reset, setReset] = useState(false);
   useEffect(() => {
@@ -42,15 +70,23 @@ export default function Canvas({ board, socket, request, dark, theme }) {
     };
   }, [socket]);
   const sync = useRef({
+    base: { ...board.scene },
     known: new Map(Object.values(board.scene).map((e) => [e.id, stamp(e)])),
     files: new Set(Object.keys(board.files)),
     pending: {},
+    hidden: new Map(),
+    folded: new Set(),
     busy: false,
   }).current;
+  const [initialElements] = useState(() =>
+    restoreElements(orderScene(Object.values(board.scene)), null),
+  );
   const elements = () => api.getSceneElementsIncludingDeleted();
+  const allElements = () =>
+    orderScene([...elements(), ...sync.hidden.values()]);
   const update = (items, local = false) =>
     api.updateScene({
-      elements: items,
+      elements: local ? orderScene(items, false) : items,
       captureUpdate: local
         ? CaptureUpdateAction.IMMEDIATELY
         : CaptureUpdateAction.NEVER,
@@ -59,6 +95,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
     if (sync.busy || !Object.keys(sync.pending).length) return;
     sync.busy = true;
     const patch = sync.pending;
+    sync.inFlight = patch;
     sync.pending = {};
     try {
       for (const e of Object.values(patch)) {
@@ -75,11 +112,23 @@ export default function Canvas({ board, socket, request, dark, theme }) {
           sync.files.add(e.fileId);
         }
       }
-      await call("save", { patch });
+      const base = Object.fromEntries(
+        Object.keys(patch).map((k) => [k, sync.base[k]]),
+      );
+      const result = await call("save", { patch, base });
+      const committed = result?.patch || patch;
+      sync.inFlight = null;
+      const reconciled = {};
+      for (const [k, e] of Object.entries(committed)) {
+        sync.base[k] = sync.pending[k] ? patch[k] : e;
+        if (stamp(e) !== stamp(patch[k])) reconciled[k] = e;
+      }
+      if (Object.keys(reconciled).length) sync.apply?.(id, reconciled);
       sync.busy = false;
       if (Object.keys(sync.pending).length) flush();
       else setStatus("Saved");
     } catch (e) {
+      sync.inFlight = null;
       sync.busy = false;
       sync.pending = { ...patch, ...sync.pending };
       setStatus(e.message + " • Retry");
@@ -134,13 +183,21 @@ export default function Canvas({ board, socket, request, dark, theme }) {
       if (id !== room) return;
       const map = new Map(elements().map((e) => [e.id, e]));
       for (const e of Object.values(changes)) {
-        if (sync.pending[e.id]) continue;
+        if (sync.pending[e.id] || sync.inFlight?.[e.id]) continue;
+        sync.base[e.id] = e;
         sync.known.set(e.id, stamp(e));
-        map.set(e.id, e);
+        if (!e.isDeleted && e.groupIds?.some((g) => sync.folded.has(g))) {
+          sync.hidden.set(e.id, e);
+          map.delete(e.id);
+        } else {
+          sync.hidden.delete(e.id);
+          map.set(e.id, e);
+        }
         hydrate(e);
       }
-      update(restoreElements([...map.values()], null));
+      update(restoreElements(orderScene(map.values()), null));
     }
+    sync.apply = patch;
     async function file(room, f) {
       if (room !== id) return;
       sync.files.add(f.id);
@@ -175,6 +232,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
     function connect() {
       call("open")
         .then((b) => {
+          if (b.pages) setPages(b.pages);
           patch(id, b.scene);
           Object.values(b.files).forEach((f) => file(id, f));
           flush();
@@ -216,7 +274,7 @@ export default function Canvas({ board, socket, request, dark, theme }) {
     setExporting(true);
     try {
       const opts = {
-        elements: api.getSceneElements(),
+        elements: allElements().filter((e) => !e.isDeleted),
         files: api.getFiles(),
         appState: { ...api.getAppState(), exportBackground: true },
       };
@@ -288,8 +346,10 @@ export default function Canvas({ board, socket, request, dark, theme }) {
     if (!f) return;
     try {
       if (f.name.endsWith(".kmn")) {
+        if (sync.folded.size)
+          throw Error("Expand groups before replacing the page.");
         const scene = await loadFromBlob(f);
-        if (!confirm("Replace the current canvas with this file?")) return;
+        if (!confirm("Replace the current page with this file?")) return;
         api.addFiles(Object.values(scene.files || {}));
         const ids = new Set(scene.elements.map((e) => e.id));
         update(
@@ -332,6 +392,23 @@ export default function Canvas({ board, socket, request, dark, theme }) {
     if (e) setCard({ ...e.customData.kmn, id: e.id });
     else alert("Select a note, Markdown or code card first.");
   }
+  const bookmark = board.pages?.find((p) => p.id === board.page)?.navigation?.[
+    new URLSearchParams(location.search).get("bookmark")
+  ];
+  useEffect(() => {
+    if (!api || bookmark?.kind !== "bookmark") return;
+    const frame = requestAnimationFrame(() => {
+      const { width, height } = api.getAppState();
+      api.updateScene({
+        appState: {
+          zoom: { value: bookmark.zoom },
+          scrollX: width / 2 / bookmark.zoom - bookmark.x,
+          scrollY: height / 2 / bookmark.zoom - bookmark.y,
+        },
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [api, bookmark]);
   return (
     <>
       <header className="bar">
@@ -355,6 +432,29 @@ export default function Canvas({ board, socket, request, dark, theme }) {
         </button>
         <span />
         <div className="boardTools">
+          <button
+            aria-label="Pages and contents"
+            className="pageTrigger"
+            aria-expanded={nav}
+            onClick={() => {
+              setComments(false);
+              setNav(!nav);
+            }}
+          >
+            <Icon name="diagram" />
+            {pages.find((p) => p.id === board.page)?.title || "Pages"}
+          </button>
+          <Discussion
+            {...{ board, call, api, socket, sync }}
+            open={comments}
+            show={(v) => {
+              setNav(false);
+              setComments(v);
+            }}
+          />
+          {following && (
+            <button onClick={() => follow("")}>Stop following</button>
+          )}
           {write && (
             <>
               <button onClick={() => setCard({ lang: "Note" })}>
@@ -406,6 +506,12 @@ export default function Canvas({ board, socket, request, dark, theme }) {
           <Icon name="people" /> Collaborate · {people.length}
         </button>
       </header>
+      {nav && api && (
+        <Navigation
+          {...{ api, board, pages, library, call, sync, update, allElements }}
+          close={() => setNav(false)}
+        />
+      )}
       <div className="stage">
         {(!api || exporting) && (
           <div className="waitScreen">
@@ -417,8 +523,8 @@ export default function Canvas({ board, socket, request, dark, theme }) {
           theme={dark ? "dark" : "light"}
           viewModeEnabled={!write}
           initialData={{
-            elements: Object.values(board.scene),
-            scrollToContent: true,
+            elements: initialElements,
+            scrollToContent: !bookmark,
           }}
           onChange={changed}
           onPointerUpdate={({ pointer }) =>
@@ -443,14 +549,34 @@ export default function Canvas({ board, socket, request, dark, theme }) {
                 .map((p) => p.name + (p.id === socket.id ? " (you)" : ""))
                 .join(", ")}
             </p>
+            {people
+              .filter((p) => p.id !== socket.id && p.page === board.page)
+              .map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => {
+                    follow(p.id);
+                    setShare(false);
+                  }}
+                >
+                  Follow {p.name}
+                </button>
+              ))}
             {links ? (
               <>
                 <p>
                   Send a link to a collaborator. They’ll sign in with Google and
                   join this board live.
                 </p>
+                <Access call={call} />
                 {Object.entries(links).map(([role, k]) => {
-                  const url = location.origin + "/boards/" + id + "#key=" + k;
+                  const url =
+                    location.origin +
+                    "/boards/" +
+                    id +
+                    (board.page === "main" ? "" : "?page=" + board.page) +
+                    "#key=" +
+                    k;
                   return (
                     <div key={role} className="invite">
                       <b>{role === "editor" ? "Can edit" : "View only"}</b>
@@ -488,7 +614,9 @@ export default function Canvas({ board, socket, request, dark, theme }) {
               <p>
                 {write
                   ? "You can edit this board."
-                  : "You have view-only access."}{" "}
+                  : board.comment
+                    ? "You can comment on objects."
+                    : "You have view-only access."}{" "}
                 Ask the owner for invitation links.
               </p>
             )}

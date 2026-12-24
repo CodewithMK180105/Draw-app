@@ -60,7 +60,7 @@ try {
       if (action === "open") value = board;
       if (action === "save") Object.assign(board.scene, data.patch);
       if (action === "rename") board.title = data.title;
-      if (action === "delete") board = null;
+      if (action === "trash") board = null;
       ws.send("43" + match[1] + JSON.stringify([{ value }]));
     });
   });
@@ -186,7 +186,7 @@ try {
   await button("Save changes").click();
   await p.getByText("Renamed", { exact: true }).waitFor();
   await button("Delete").click();
-  await button("Delete permanently").click();
+  await button("Move to trash").click();
   await button("Delete").waitFor({ state: "hidden" });
   assert.deepEqual(warnings, []);
   console.log("Browser flow passed");
