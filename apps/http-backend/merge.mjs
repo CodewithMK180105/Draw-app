@@ -1,3 +1,4 @@
+import { commit } from "./history.mjs";
 import * as Y from "yjs";
 import { isDeepStrictEqual as equal } from "node:util";
 import { randomInt } from "node:crypto";
@@ -70,23 +71,27 @@ export async function saveScene(
   patch,
   base,
   valid,
+  operation,
 ) {
   const main = page === "main";
-  const where = main ? "id=$1" : "board=$1 and id=$2";
-  const table = main ? "km_boards" : "km_pages";
+  const source = main
+    ? "km_boards where id=$1"
+    : "km_pages where board=$1 and id::text=$2";
   for (let attempt = 0; attempt < 8; attempt++) {
     const [row] = await query(
-      "select xmin::text as revision,(select jsonb_object_agg(k,scene->k) from unnest($" +
-        (main ? 2 : 3) +
-        "::text[]) as keys(k)) as scene from " +
-        table +
-        " where " +
-        where,
+      "select revision,exists(select 1 from km_versions where board=$1 and page=$2 and actor=$3 and operation=$4) as duplicate,(select jsonb_object_agg(k,scene->k) from unnest($5::text[]) as keys(k)) as scene from " +
+        source,
       id,
-      ...(main ? [] : [page]),
+      page,
+      member,
+      operation || null,
       Object.keys(patch),
     );
     check(row);
+    if (row.duplicate)
+      return Object.fromEntries(
+        Object.entries(row.scene || {}).filter(([, e]) => e),
+      );
     const merged = Object.fromEntries(
       Object.entries(patch).map(([k, v]) => [
         k,
@@ -94,25 +99,19 @@ export async function saveScene(
       ]),
     );
     check(valid(merged), "Invalid merged object");
-    const permission =
-      "trashed_at is null and (owner=$3 or editor::text=$4 or exists(select 1 from km_direct where board=$1 and member=$3 and permission='editor'))";
-    const sql = main
-      ? "update km_boards set scene=scene||$2::jsonb,updated=now() where id=$1 and " +
-        permission +
-        " and xmin::text=$5 returning id"
-      : "with saved as (update km_pages set scene=scene||$2::jsonb where board=$1 and id=$6 and xmin::text=$5 and exists(select 1 from km_boards where id=$1 and " +
-        permission +
-        ") returning board) update km_boards set updated=now() from saved where id=saved.board returning id";
-    const rows = await query(
-      sql,
-      id,
-      JSON.stringify(merged),
-      member,
-      key,
-      row.revision,
-      ...(main ? [] : [page]),
-    );
-    if (rows.length) return merged;
+    if (
+      await commit(
+        query,
+        id,
+        page,
+        member,
+        key,
+        row.revision,
+        merged,
+        operation,
+      )
+    )
+      return merged;
   }
   check(false, "Board busy. Retry saving.");
 }

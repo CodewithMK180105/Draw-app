@@ -1,4 +1,5 @@
 import Library from "./library";
+import { recover } from "./drafts";
 import { useParams } from "next/navigation";
 import { ThemeSwitch, useDark } from "./theme";
 import { Sketchbook } from "./landing";
@@ -120,12 +121,23 @@ export default function Workspace({ Canvas }) {
       }
       if (id) {
         const page = new URLSearchParams(location.search).get("page") || "main";
-        setBoard({
+        const opened = {
           ...(await request("open", { id, key, page })),
           id,
           key,
           page,
-        });
+        };
+        try {
+          setBoard(await recover(opened, request));
+        } catch (failure) {
+          if (failure instanceof DOMException)
+            setBoard({ ...opened, storageError: true });
+          else
+            throw Error(
+              "Recovery paused. Your local edits were retained. " +
+                failure.message,
+            );
+        }
       }
     });
   }
@@ -181,7 +193,8 @@ export default function Workspace({ Canvas }) {
           </header>
           {error && (
             <p role="alert">
-              {error} <a href="/boards">Back to boards</a>
+              {error} <button onClick={refresh}>Retry</button>{" "}
+              <a href="/boards">Back to boards</a>
             </p>
           )}
           {account ? (

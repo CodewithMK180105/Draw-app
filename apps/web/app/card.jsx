@@ -1,4 +1,5 @@
 import { MarkdownBlock, snapshot } from "./document";
+import { asCard, colors, equation, Structured, types } from "./notes";
 import { Loader } from "./loader";
 import Choice from "./choice";
 import CodeMirror from "@uiw/react-codemirror";
@@ -13,6 +14,7 @@ const languages = { javascript, cpp, java, python, go };
 const labels = {
   Note: "Note",
   Markdown: "Markdown",
+  ...types,
   cpp: "C++",
   java: "Java",
   python: "Python",
@@ -25,7 +27,7 @@ import gfm from "remark-gfm";
 import hljs from "highlight.js";
 import "highlight.js/styles/github.css";
 
-export default function Card({ initial, close, insert, renderOnly }) {
+export default function Card({ initial, close, insert, renderOnly, request }) {
   const [data, set] = useState({
     text: "",
     size: languages[initial.lang] ? 15 : 18,
@@ -52,6 +54,20 @@ export default function Card({ initial, close, insert, renderOnly }) {
   const code = Object.hasOwn(languages, lang);
   const face = code ? codeFont + ", monospace" : font;
   const [error, setError] = useState("");
+  const [template, setTemplate] = useState(null);
+  const [notice, setNotice] = useState("");
+  const structured = lang === "Table" || lang === "Checklist";
+  const math = lang === "Equation" ? equation(text) : null;
+  const sticky = lang === "Sticky";
+  const disabled = pending || !text.trim() || !!math?.error;
+  function switchType(next, source = data) {
+    try {
+      set(asCard(source, next));
+      setError("");
+    } catch (e) {
+      setError(e.message);
+    }
+  }
 
   function field(key, value) {
     set({ ...data, [key]: value });
@@ -81,7 +97,7 @@ export default function Card({ initial, close, insert, renderOnly }) {
   }
   const content = (
     <div
-      className={code ? "preview snippet" : "preview"}
+      className={code ? "preview snippet" : "preview " + lang}
       ref={renderOnly ? renderOnly : preview}
       style={{
         fontFamily: face,
@@ -91,10 +107,22 @@ export default function Card({ initial, close, insert, renderOnly }) {
         fontWeight: data.fontWeight || weight,
         fontStyle: data.fontStyle,
         textDecoration: data.textDecoration,
-        backgroundColor: data.backgroundColor || "#ffffff",
+        backgroundColor: sticky
+          ? data.paper || colors[0]
+          : data.backgroundColor || "#ffffff",
       }}
     >
-      {lang === "Note" ? (
+      {structured ? (
+        <Structured data={data} />
+      ) : math ? (
+        math.error ? (
+          <p role="alert">{math.error}</p>
+        ) : (
+          <div dangerouslySetInnerHTML={{ __html: math.html || "" }} />
+        )
+      ) : sticky ? (
+        <div style={{ whiteSpace: "pre-wrap" }}>{text}</div>
+      ) : lang === "Note" ? (
         <div style={{ whiteSpace: "pre-wrap" }}>{note()}</div>
       ) : lang === "Markdown" ? (
         <Markdown
@@ -126,15 +154,18 @@ export default function Card({ initial, close, insert, renderOnly }) {
             label="Language"
             value={lang}
             options={labels}
-            change={(v) => field("lang", v)}
+            change={(v) => switchType(v)}
           />
           <span style={{ flex: 1 }} />
+          <button disabled={disabled} onClick={() => setTemplate("")}>
+            Save as template
+          </button>
           <button disabled={pending} onClick={close}>
             Cancel
           </button>
           <button
             className="primary"
-            disabled={pending || !text.trim()}
+            disabled={disabled}
             onClick={async () => {
               try {
                 setPending(true);
@@ -144,7 +175,11 @@ export default function Card({ initial, close, insert, renderOnly }) {
                   throw Error("Cards support up to 1 MB of text.");
                 const image = await snapshot(node);
                 insert(image, {
-                  kmn: { ...data, previewWidth: preview.current.offsetWidth },
+                  kmn: {
+                    ...data,
+                    id: undefined,
+                    previewWidth: preview.current.offsetWidth,
+                  },
                 });
               } catch (e) {
                 setPending(false);
@@ -155,6 +190,56 @@ export default function Card({ initial, close, insert, renderOnly }) {
             {pending ? <Loader label="Rendering" /> : "Save card"}
           </button>
         </div>
+        {template !== null && (
+          <form
+            className="row"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setPending(true);
+              setError("");
+              try {
+                await request("saveTemplate", { title: template, card: data });
+                setTemplate(null);
+                setNotice("Saved to your Insert menu.");
+              } catch (e) {
+                setError(e.message);
+              } finally {
+                setPending(false);
+              }
+            }}
+          >
+            <input
+              autoFocus
+              placeholder="Template name"
+              aria-label="Template name"
+              maxLength={80}
+              value={template}
+              onChange={(e) => setTemplate(e.target.value)}
+            />
+            <button disabled={disabled || !template.trim()}>
+              Save template
+            </button>
+            <button type="button" onClick={() => setTemplate(null)}>
+              Dismiss
+            </button>
+          </form>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        {sticky && (
+          <div className="row">
+            {colors.map((c, i) => (
+              <button
+                key={c}
+                aria-pressed={(data.paper || colors[0]) === c}
+                aria-label={["Yellow", "Peach", "Mint", "Blue", "Lavender"][i]}
+                style={{ background: c, color: "#351832", width: 36 }}
+                onClick={() => field("paper", c)}
+              >
+                {(data.paper || colors[0]) === c ? "✓" : ""}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="row">
           <Choice
             label="Font"
@@ -248,7 +333,9 @@ export default function Card({ initial, close, insert, renderOnly }) {
           </div>
         )}
         {error && <p role="alert">{error}</p>}
-        {code ? (
+        {structured ? (
+          <Structured data={data} set={set} />
+        ) : code ? (
           <div
             className="source"
             style={{
@@ -276,7 +363,22 @@ export default function Card({ initial, close, insert, renderOnly }) {
             ref={input}
             autoFocus
             value={text}
-            placeholder="Write or paste here…"
+            placeholder={
+              math
+                ? "Enter LaTeX, e.g. x^2 + y^2 = r^2"
+                : "Write or paste here…"
+            }
+            onKeyDown={(e) => {
+              if (lang === "Note" && e.key === "Enter") {
+                const next = Object.keys(types).find(
+                  (k) => "/" + k.toLowerCase() === text.trim().toLowerCase(),
+                );
+                if (next) {
+                  e.preventDefault();
+                  switchType(next, { ...data, text: "", marks: [] });
+                }
+              }
+            }}
             onChange={(e) => field("text", e.target.value)}
           />
         )}

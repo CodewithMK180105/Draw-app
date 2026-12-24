@@ -38,3 +38,21 @@ The board detail route owns the editor. Visible nonempty previews load their ren
 - Store direct email permissions separately from bearer links. Resolve direct access against the verified Google identity and recheck board permissions on requests. Invitations contain the board route without an editor or viewer key.
 - Keep threads attached to element IDs so moves preserve discussion history. Emit board-specific invalidation events and fetch authorized thread data and personal alerts. Viewport updates are ephemeral and page-scoped.
 - The client sends the previous values of changed objects alongside its patch. For divergent versions the API forks two Yjs documents from this common state, merges object properties with Y.Map and native text with Y.Text, then validates the result. A PostgreSQL row revision check retries concurrent commits. The canonical scene remains JSON for compatibility. Same-property scalar changes have one winner. Code cards and nested data are whole values. There is no offline replica or character-level coediting inside the code editor.
+
+## Phase 2.4 advanced note-taking
+
+- PDF.js runs in the browser on demand. Next.js copies the matching worker, character maps, fonts and WebAssembly assets into the ignored public/pdfjs directory. Page rasters are limited to 1,800 pixels on the longest side. Each selected page uses the existing authenticated image path. Annotation objects remain separate for editing.
+- KaTeX renders untrusted math with constrained macro expansion. Card snapshots embed fonts for equations. Table and checklist data use the existing card metadata and preview pipeline.
+- Personal templates are rows scoped to the authenticated Google account. Saving strips the source object ID. The account Library stores reusable vector components separately with a 4 MB limit. Neither collection is broadcast to board participants.
+
+## Phase 2.5 data reliability
+
+- A page revision replaces the PostgreSQL row transaction ID for optimistic concurrency. A single SQL statement writes the scene, increments the revision and journals the edit. The first write includes the old scene. Every thirtieth revision, each named checkpoint and each restore store a full snapshot. Intervening entries contain element changes. Permanent board deletion cascades to the journal. There is no automatic history expiry.
+- A restore reconstructs from the nearest snapshot, marks later additions deleted and advances element versions. It appends a new revision while retaining later work. The API checks ownership and rejects a stale expected revision. Secondary activity entries are best effort and carry no scene payload.
+- Browser IndexedDB holds pending edits scoped by account, board and page. Each batch carries its original element values for the existing Yjs merge. A per-tab Web Lock protects active drafts where supported. Unique operation IDs make retries safe after a lost acknowledgement. Recovery stores no session or invitation tokens. The queue is local browser storage and is not a replacement for server backups.
+
+## Phase 2.6 presentations
+
+- Use Excalidraw frame exports rendered locally in a separate presentation overlay. Only the frame ID and normalized laser coordinates travel over the existing socket. The original editor stays mounted with editing disabled. The server checks page membership, edit permission and presenter ownership.
+- Keep live state on the presenting socket. Slide changes are acknowledged. Laser events are transient, limited by animation frames on the client and a short server interval. Late joiners query the current presentation. The presenter leaving releases the page.
+- Bound slide rendering to 1,920 pixels on the long edge. Cache the active slide and at most two adjacent slides, prefetch the next likely slide, and invalidate on scene or file changes. Initialize canvas synchronization maps and personal Library serialization once per mount to avoid rebuilding them during control updates.

@@ -527,3 +527,237 @@ def test_invitation_ui(visitor):
     expect(page.locator(".directAccess")).to_contain_text("reader@example.test · commenter")
     page.locator(".directAccess").get_by_text("Remove").click()
     expect(page.locator(".directAccess")).not_to_contain_text("reader@example.test")
+
+
+def note_export(page):
+    page.get_by_role("combobox", name="Export").click()
+    with page.expect_download() as dl:
+        page.get_by_role("option", name="Editable board").click()
+    return json.loads(dl.value.path().read_text(encoding="utf-8"))["elements"]
+
+
+def slash(page, command):
+    page.keyboard.press("/")
+    field = page.get_by_label("Slash command")
+    field.fill(command)
+    field.press("Enter")
+
+
+def save_note(page):
+    page.get_by_text("Save card", exact=True).click()
+    expect(page.locator(".cardEditor")).to_have_count(0, timeout=15000)
+    expect(page.locator(".saveState")).to_have_text("Saved")
+
+
+def test_table_and_templates(visitor):
+    page = open_editor(visitor)
+    slash(page, "table")
+    page.get_by_label("Row 1 column 1").fill("Project")
+    page.get_by_text("+ Row", exact=True).click()
+    page.get_by_text("+ Column", exact=True).click()
+    page.get_by_label("Row 3 column 3").fill("Friday")
+    page.get_by_label("Delete column 2").click()
+    page.get_by_text("Save as template").click()
+    page.get_by_label("Template name").fill("Sprint schedule")
+    page.get_by_text("Save template", exact=True).click()
+    expect(page.get_by_text("Saved to your Insert menu.")).to_be_visible()
+    save_note(page)
+    page.reload()
+    page.locator(".stage canvas").last.wait_for()
+    page.get_by_label("Insert tools and templates").click()
+    page.locator(".insertLine button").filter(has_text="Sprint schedule").click()
+    expect(page.get_by_label("Row 3 column 2")).to_have_value("Friday")
+    page.get_by_label("Row 3 column 2").fill("Saturday")
+    save_note(page)
+    cards = [e["customData"]["kmn"] for e in note_export(page)]
+    assert [c["rows"][2][1] for c in cards] == ["Friday", "Saturday"]
+
+
+def test_checklist_sticky_equation(visitor):
+    page = open_editor(visitor)
+    page.get_by_role("button", name="Note", exact=True).click()
+    field = page.locator(".cardEditor textarea")
+    field.fill("/checklist")
+    field.press("Enter")
+    page.get_by_label("Item 1", exact=True).fill("Verify")
+    page.get_by_text("+ Add item").click()
+    page.get_by_label("Item 2", exact=True).fill("Release")
+    page.get_by_label("Complete item 1").check()
+    save_note(page)
+    slash(page, "sticky")
+    page.get_by_label("Mint", exact=True).click()
+    field.fill("Hello")
+    save_note(page)
+    slash(page, "equation")
+    field.fill(r"\frac{")
+    expect(page.get_by_text("Save card", exact=True)).to_be_disabled()
+    field.fill(r"\frac{a}{b} + x^2")
+    expect(page.locator(".cardEditor .katex")).to_be_visible()
+    save_note(page)
+    cards = [e["customData"]["kmn"] for e in note_export(page)]
+    assert [c["lang"] for c in cards] == ["Checklist", "Sticky", "Equation"]
+    assert [v["done"] for v in cards[0]["items"]] == [True,False]
+    assert cards[1]["paper"]
+    assert cards[2]["text"] == r"\frac{a}{b} + x^2"
+
+
+def test_import_annotate_pdf(visitor):
+    page = open_editor(visitor)
+    doc = page.context.new_page()
+    doc.set_content('<p style="break-after:page">First</p><p>Second</p>')
+    pdf = doc.pdf()
+    doc.close()
+    page.locator(".boardTools input[type=file]").set_input_files(
+        {"name":"Notes.pdf","mimeType":"application/pdf","buffer":pdf})
+    dialog = page.get_by_role("dialog", name="Import PDF")
+    expect(dialog).to_contain_text("2 pages",timeout=10000)
+    dialog.get_by_label("From").fill("3")
+    expect(dialog.get_by_text("Insert pages")).to_be_disabled()
+    dialog.get_by_label("From").fill("2")
+    dialog.get_by_text("Insert pages").click()
+    expect(dialog).to_have_count(0,timeout=15000)
+    page.mouse.click(300,300)
+    page.keyboard.press("r")
+    page.mouse.move(450,300)
+    page.mouse.down()
+    page.mouse.move(600,450,steps=6)
+    page.mouse.up()
+    imported, annotation = note_export(page)
+    assert imported["locked"] and imported["customData"]["pdfPage"] == 2
+    assert annotation["type"] == "rectangle"
+
+
+def test_invalid_pdf_and_empty_notes(visitor):
+    page = open_editor(visitor)
+    page.locator(".boardTools input[type=file]").set_input_files(
+        {"name": "Broken.PDF", "mimeType": "application/pdf", "buffer": b"invalid document"})
+    dialog = page.get_by_role("dialog", name="Import PDF")
+    expect(dialog.get_by_role("alert")).to_be_visible(timeout=10000)
+    dialog.get_by_text("Cancel").click()
+    slash(page, "checklist")
+    expect(page.get_by_text("Save card", exact=True)).to_be_disabled()
+    expect(page.get_by_label("Remove item 1")).to_be_disabled()
+    page.get_by_text("Cancel", exact=True).click()
+    assert note_export(page) == []
+
+
+def add_history_note(page, text):
+    page.get_by_role("button", name="Note", exact=True).click()
+    page.locator(".cardEditor textarea").fill(text)
+    save_note(page)
+
+
+def test_history_panel(visitor):
+    page = open_editor(visitor)
+    add_history_note(page, "Original")
+    button = page.get_by_role("button", name="History", exact=True)
+    button.click()
+    panel = page.locator(".timeline")
+    panel.get_by_label("Checkpoint name").fill("Milestone")
+    panel.get_by_text("Save checkpoint").click()
+    expect(panel.get_by_text("Milestone", exact=True)).to_be_visible()
+    button.click()
+    add_history_note(page, "After")
+    button.click()
+    panel.locator(".revision", has_text="Milestone").get_by_text("Restore", exact=True).click()
+    panel.get_by_text("Confirm restore").click()
+    expect(panel.locator(".revision").first).to_contain_text("Restored")
+    panel.get_by_text("Board activity").click()
+    expect(panel.locator(".revision").first).to_contain_text("Restored")
+    button.click()
+    scene = note_export(page)
+    assert [item["customData"]["kmn"]["text"] for item in scene] == ["Original"]
+
+
+@pytest.mark.parametrize("crash", [False, True])
+def test_offline_sync_and_crash(visitor, crash):
+    page = open_editor(visitor)
+    url, context = page.url, page.context
+    context.set_offline(True)
+    expect(page.locator(".saveState")).to_contain_text("Offline", timeout=8000)
+    page.get_by_role("button", name="Note", exact=True).click()
+    page.locator(".cardEditor textarea").fill("Offline notes")
+    page.get_by_text("Save card", exact=True).click()
+    expect(page.locator(".saveState")).to_contain_text("saved locally")
+    if crash:
+        page.close(run_before_unload=False)
+        context.set_offline(False)
+        page = context.new_page()
+        page.goto(url)
+        expect(page.locator(".recoveryNotice")).to_contain_text("Recovered",timeout=10000)
+    else:
+        context.set_offline(False)
+        expect(page.locator(".saveState")).to_have_text("Saved",timeout=15000)
+    page.reload()
+    page.locator(".stage canvas").last.wait_for()
+    scene = note_export(page)
+    assert [item["customData"]["kmn"]["text"] for item in scene] == ["Offline notes"]
+
+
+def test_live_slides_and_laser(visitor, board):
+    host,bid,links=board
+    scene={}
+    for n,title in enumerate(["Brief","Launch"]):
+        frame="frame"+str(n)
+        scene[frame]=dict(id=frame,type="frame",x=600*n,y=0,width=500,height=300,
+                          version=1,index="a"+str(2*n+1),name=title)
+        child="object"+str(n)
+        scene[child]=dict(id=child,type="rectangle",x=600*n+40,y=40,width=120,height=140,
+                          version=1,index="a"+str(2*n),frameId=frame,backgroundColor="#ff0000",fillStyle="solid")
+    host.ok("save",id=bid,patch=scene)
+    editor=visitor(name="speaker")
+    login(editor,f"/boards/{bid}#key={links['editor']}")
+    editor.get_by_role("button",name="Present",exact=True).click()
+    stage=editor.locator(".showroom")
+    canvas=stage.locator("canvas")
+    expect(canvas).to_be_visible()
+    expect(stage.locator("strong")).to_have_text("Brief")
+    first_slide = canvas.element_handle()
+    assert canvas.evaluate("c=>Math.abs(c.width/c.height - 5/3)<0.02")
+    assert canvas.evaluate("c=>c.getContext('2d').getImageData(c.width*.2,c.height*.3,1,1).data[1]<100")
+    expect(stage.get_by_label("Previous slide")).to_be_disabled()
+    stage.get_by_text("Go live").click()
+    expect(stage.get_by_text("Stop sharing")).to_be_visible()
+    viewer=visitor(390,name="audience")
+    login(viewer,f"/boards/{bid}#key={links['viewer']}")
+    viewer.get_by_text("Join speaker",exact=False).click()
+    audience=viewer.locator(".showroom")
+    expect(audience.locator("canvas")).to_be_visible()
+    assert audience.evaluate("el=>el.scrollWidth<=el.clientWidth")
+    expect(audience.get_by_label("Next slide")).to_have_count(0)
+    editor.keyboard.press("ArrowRight")
+    expect(audience.locator("strong")).to_have_text("Launch")
+    expect(stage.get_by_label("Next slide")).to_be_disabled()
+    editor.keyboard.press("l")
+    canvas.hover()
+    expect(audience.locator(".laserDot")).to_be_visible()
+    editor.keyboard.press("l")
+    expect(audience.locator(".laserDot")).to_be_hidden()
+    stage.get_by_text("Slides",exact=True).click()
+    stage.get_by_text("1 · Brief").click()
+    expect(audience.locator("strong")).to_have_text("Brief")
+    expect(stage.locator("canvas")).to_be_visible()
+    assert first_slide.evaluate("c=>c===document.querySelector('.slideImage canvas')")
+    editor.keyboard.press("Escape")
+    expect(stage).to_have_count(0)
+    expect(audience).to_have_count(0)
+    assert [item["id"] for item in note_export(editor)] == ["object0","frame0","object1","frame1"]
+
+
+def test_presentation_empty_and_whole_page(visitor):
+    page=open_editor(visitor)
+    start=page.get_by_role("button",name="Present",exact=True)
+    start.click()
+    show=page.locator(".showroom")
+    expect(show.get_by_text("Draw on this page",exact=False)).to_be_visible()
+    expect(show.get_by_text("Go live")).to_have_count(0)
+    show.get_by_text("Exit",exact=True).click()
+    add_history_note(page,"No frames needed")
+    start.click()
+    expect(show.locator("canvas")).to_be_visible()
+    expect(show.get_by_text("1 / 1")).to_be_visible()
+    show.get_by_label("Fullscreen",exact=True).click()
+    expect(show.get_by_label("Exit fullscreen")).to_be_visible()
+    show.get_by_label("Exit fullscreen").click()
+    show.get_by_text("Exit",exact=True).click()
+    expect(page.locator(".stage canvas").last).to_be_visible()

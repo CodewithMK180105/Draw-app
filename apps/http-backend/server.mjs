@@ -1,3 +1,4 @@
+import { history } from "./history.mjs";
 import { grants, discuss } from "./discussion.mjs";
 import { saveScene } from "./merge.mjs";
 import { contents, changeContents } from "./pages.mjs";
@@ -64,13 +65,15 @@ io.on("connection", (s) => {
     for (const sid of io.sockets.adapter.rooms.get(id) || []) {
       const peer = io.sockets.sockets.get(sid);
       if (peer && peer !== s && peer.data.page === page) {
-        if (event === "cursor") peer.volatile.emit(event, ...args);
+        if (event === "cursor" || event === "laser")
+          peer.volatile.emit(event, ...args);
         else peer.emit(event, ...args);
       }
     }
   }
   function leave() {
     if (current) {
+      s.data.slide = null;
       s.leave(current);
       io.to(current).emit("departed", s.id);
     }
@@ -80,6 +83,7 @@ io.on("connection", (s) => {
     const { action, data } = message || {};
     if (typeof ack !== "function") return;
     try {
+      let actor;
       const run = async () => {
         const { token, id, key, title } = data;
 
@@ -121,7 +125,75 @@ io.on("connection", (s) => {
           user?.id && user.provider === "google",
           "Session expired. Continue with Google.",
         );
+        actor = user.id;
         if (action === "list") return listLibrary(query, user);
+        if (action === "saveComponents") {
+          const { items } = data;
+          check(
+            Array.isArray(items) &&
+              items.every(
+                (item) =>
+                  typeof item?.id === "string" &&
+                  Array.isArray(item.elements) &&
+                  item.elements.length > 0 &&
+                  item.elements.every(
+                    (e) =>
+                      typeof e?.id === "string" &&
+                      typeof e.type === "string" &&
+                      !e.fileId &&
+                      (!e.link || /^https?:\/\//i.test(e.link)),
+                  ),
+              ),
+            "Use shapes and text in library components.",
+          );
+          const json = JSON.stringify(items);
+          check(Buffer.byteLength(json) <= 4000000, "Library limit is 4 MB.");
+          await query(
+            "update km_google_accounts set components=$1 where id=$2",
+            json,
+            user.id,
+          );
+          return;
+        }
+        if (action === "templates")
+          return query(
+            "select id,title,card from km_templates where member=$1 order by lower(title)",
+            user.id,
+          );
+        if (action === "saveTemplate") {
+          const card = data.card;
+          check(
+            typeof title === "string" && title.trim() && title.length <= 80,
+            "Enter a template name up to 80 characters.",
+          );
+          check(
+            typeof card?.text === "string" &&
+              card.text.trim() &&
+              typeof card.lang === "string" &&
+              Buffer.byteLength(JSON.stringify(card)) <= 1000000,
+            "Choose a nonempty card up to 1 MB.",
+          );
+          const [created] = await query(
+            "insert into km_templates(id,member,title,card) values($1,$2,$3,$4) returning id",
+            randomUUID(),
+            user.id,
+            title.trim(),
+            JSON.stringify({ ...card, id: undefined }),
+          );
+          return created;
+        }
+        if (action === "deleteTemplate") {
+          check(
+            (
+              await query(
+                "delete from km_templates where member=$1 and id=$2 returning id",
+                user.id,
+                id,
+              )
+            ).length,
+          );
+          return;
+        }
         if (action === "search")
           return searchContent(query, user.id, data.term, check);
         if (["newFolder", "renameFolder", "removeFolder"].includes(action))
@@ -217,6 +289,7 @@ insert into km_library(member,board,folder) select owner,id,$4 from created retu
               ) {
                 peer.emit("closed", id);
                 peer.leave(id);
+                io.to(id).emit("departed", peer.id);
               }
             }
           }
@@ -236,6 +309,7 @@ insert into km_library(member,board,folder) select owner,id,$4 from created retu
             "Page not found",
           );
           s.data.page = page;
+          s.data.canPresent = write;
           s.data.direct = !!direct;
           s.data.email = direct
             ? (
@@ -254,7 +328,7 @@ insert into km_library(member,board,folder) select owner,id,$4 from created retu
             Math.max(1, user.exp * 1000 - Date.now()),
           );
           const [board] = await query(
-            "select case when $4::text='main' then scene else (select scene from km_pages where board=$1 and id::text=$4) end as scene,files from km_boards where id=$1 and trashed_at is null and (owner=$2 or editor::text=$3 or viewer::text=$3 or exists(select 1 from km_direct where board=$1 and member=$2))",
+            "select (select components from km_google_accounts where id=$2) as components,case when $4::text='main' then scene else (select scene from km_pages where board=$1 and id::text=$4) end as scene,files from km_boards where id=$1 and trashed_at is null and (owner=$2 or editor::text=$3 or viewer::text=$3 or exists(select 1 from km_direct where board=$1 and member=$2))",
             id,
             user.id,
             key,
@@ -280,8 +354,10 @@ insert into km_library(member,board,folder) select owner,id,$4 from created retu
             }),
           );
           io.to(id).emit("presence", people);
+          s.emit("presentation", presenter());
           return {
             ...board,
+            accountId: user.id,
             page,
             pages,
             comment,
@@ -305,6 +381,19 @@ insert into km_library(member,board,folder) select owner,id,$4 from created retu
             () => io.to(id).emit("discussionChanged", id),
           );
         check(write);
+        if (["history", "checkpoint", "restoreVersion"].includes(action)) {
+          const result = await history(
+            query,
+            check,
+            user,
+            action,
+            data,
+            page,
+            owner,
+          );
+          if (result.patch) onPage(id, page, "patch", id, result.patch);
+          return result;
+        }
         if (
           [
             "newPage",
@@ -351,6 +440,11 @@ insert into km_library(member,board,folder) select owner,id,$4 from created retu
                 ].includes(v.type) &&
                 (!v.link || /^https?:\/\//i.test(v.link)),
             );
+          check(
+            !data.operation ||
+              (typeof data.operation === "string" &&
+                /^[0-9a-f-]{36}$/.test(data.operation)),
+          );
           check(valid(patch), "Unsupported element or link");
           const merged = await saveScene(
             query,
@@ -362,6 +456,7 @@ insert into km_library(member,board,folder) select owner,id,$4 from created retu
             patch,
             data.base,
             valid,
+            data.operation,
           );
           onPage(id, page, "patch", id, merged);
           return { patch: merged };
@@ -434,7 +529,32 @@ insert into km_library(member,board,folder) select owner,id,$4 from created retu
         }
         check(false);
       };
-      ack({ value: await run() });
+      const value = await run();
+      if (
+        [
+          "newPage",
+          "renamePage",
+          "bookmark",
+          "boardLink",
+          "removeEntry",
+          "comment",
+          "resolve",
+          "rename",
+          "invite",
+          "uninvite",
+          "revoke",
+        ].includes(action)
+      ) {
+        const page = action === "newPage" ? value.id : data.page || "main";
+        await query(
+          "insert into km_versions(board,page,revision,actor,kind) values($1,$2,0,$3,$4)",
+          data.id,
+          page,
+          actor,
+          action,
+        ).catch(() => console.warn("Activity entry unavailable"));
+      }
+      ack({ value });
     } catch (e) {
       ack({
         error:
@@ -447,6 +567,47 @@ insert into km_library(member,board,folder) select owner,id,$4 from created retu
                 : "Request failed. Check server configuration and file size.",
       });
     }
+  });
+  function presenter() {
+    for (const sid of io.sockets.adapter.rooms.get(current) || []) {
+      const peer = io.sockets.sockets.get(sid);
+      if (peer?.data.page === s.data.page && peer.data.slide)
+        return { id: sid, name: peer.data.name, slide: peer.data.slide };
+    }
+    return null;
+  }
+  s.on("presentation", (slide, ack) => {
+    if (typeof ack !== "function") return;
+    if (!current || !s.rooms.has(current))
+      return ack({ error: "Open a board first." });
+    const active = presenter();
+    if (slide === undefined || slide === null) return ack({ active });
+    if (!s.data.canPresent) return ack({ error: "Editing access required." });
+    if (active && active.id !== s.id)
+      return ack({ error: "Another participant is presenting." });
+    if (
+      slide !== false &&
+      (typeof slide !== "string" || !/^[\w-]{1,100}$/.test(slide))
+    )
+      return ack({ error: "Invalid slide." });
+    s.data.slide = slide || null;
+    const next = presenter();
+    onPage(current, s.data.page, "presentation", next);
+    ack({ active: next });
+  });
+  s.on("laser", (p) => {
+    if (!current || !s.rooms.has(current) || !s.data.slide) return;
+    if (p === null)
+      return onPage(current, s.data.page, "laser", s.id, s.data.slide, null);
+    if (![p?.x, p?.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1))
+      return;
+    const now = Date.now();
+    if (now - (s.data.laserTime || 0) < 15) return;
+    s.data.laserTime = now;
+    onPage(current, s.data.page, "laser", s.id, s.data.slide, {
+      x: p.x,
+      y: p.y,
+    });
   });
   s.on("viewport", (v) => {
     if (

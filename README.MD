@@ -83,3 +83,49 @@ Visit /#tour to try the sample board bookmarks or /#faq for help with sharing, i
 - Direct access and link access are independent. To remove both, remove the direct grant and reset shared links. A link reset affects everyone using the links.
 
 Run pnpm install and restart pnpm dev after upgrading. The API applies the schema at startup. For actual invitation emails, configure the root .env with SMTP_URL (an authenticated SMTP connection URL) and MAIL_FROM (your verified sender). Set WEB_ORIGIN to the web address recipients can reach. Keep SMTP credentials on the server. If delivery is disabled or unsuccessful, access is still saved and the dialog shows the delivery status.
+
+## Phase 2.4 advanced note-taking
+
+After upgrading, run `pnpm install` and restart `pnpm dev`. The API applies the account library and template schema automatically. No additional environment variables are needed.
+
+- **Insert** opens the tool and template menu. On the canvas, press `/`, type a tool name and press Enter. In an empty Note, type `/table`, `/checklist`, `/sticky` or `/equation` and press Enter.
+- **Tables** support up to 100 rows and 20 columns. Add, edit or remove rows and columns. Convert tab-separated Note text by switching its type to Table.
+- **Checklists** track completed tasks. **Sticky notes** offer five paper colors. **LaTeX equations** take math expressions without dollar delimiters. Select a saved card and use **Edit card** to update it.
+- **Save as template** stores an independent, personal copy. Open Insert on another board to reuse it. For reusable shapes, select them and add them to the canvas Library. Personal templates and Library items are private until inserted into a shared board.
+- **Import** accepts unlocked PDFs up to 50 MB. Select up to ten pages per batch. Only the chosen page images are uploaded to Cloudinary. Use the pen, shapes or text on top of the locked pages. Export the annotated canvas as PDF or keep an editable board copy. Page text is rasterized and the original PDF is unchanged.
+
+## Phase 2.5 data reliability
+
+Restart the API with `pnpm dev` after upgrading. It adds page revision counters and the history journal at startup. No new environment variables are required.
+
+### Checkpoints and recovery
+
+1. Open a board and select **History**. **Page versions** lists saved canvas edits for the current page. Older boards get their initial baseline on the first save after the upgrade.
+2. Wait for **Saved**, enter a name and choose **Save checkpoint**. Owners and editors can name versions. **Board activity** shows recent activity across pages, including comments, access changes and navigation edits.
+3. As the owner, choose **Restore** and **Confirm restore**. This changes the shared page for everyone. If a collaborator saved a newer edit, refresh the history first. To reverse a restore, restore the earlier entry again.
+
+Versions cover canvas objects, including editable card data. Restoring leaves discussions, page names, permissions, bookmarks and other pages unchanged. Permanently purging the board also removes its history.
+
+### Working through a disconnect
+
+Keep an already loaded canvas open. Continue drawing or save cards onto it. **Offline · saved locally** means the current edits reached IndexedDB in this browser. Reconnecting triggers synchronization. Wait for **Saved** before switching pages or devices. If the tab crashes, reopen the same board and page online using the same browser profile and Google account. The app rechecks access before replaying pending batches. Use **Retry** if recovery pauses.
+
+Loading a board, PDF uploads, comments, history and collaboration controls require a connection. Unsaved text inside an open card dialog is outside the canvas recovery queue. Clearing site data removes local drafts. If local storage is unavailable, keep the tab open until server saving succeeds.
+
+## Phase 2.6 presentations
+
+1. Open a board page and choose **Pages and contents**. Create a frame or section for each slide. Slides follow the frame order in the page outline. A page without frames uses its entire drawing as one slide.
+2. Select **Present** to rehearse privately. **Slides** opens the list for direct navigation. The controls include a laser, progress indicator and fullscreen toggle.
+3. An owner or editor can choose **Go live**. Other people with access to that page can choose **Join**. A late joiner starts on the current slide. Only one person can present live on each page.
+4. Choose **Stop sharing** to continue privately or **Exit** to return to the canvas. Audience members can exit independently. Leaving the page or disconnecting ends the live session for the presenter.
+
+| Key | Action |
+| --- | --- |
+| Right arrow, Page Down, Space | Next slide |
+| Left arrow, Page Up | Previous slide |
+| Home, End | First or last slide |
+| L | Toggle the laser pointer |
+| F | Toggle fullscreen where supported |
+| Escape | Close the slide list or exit presentation |
+
+The laser leaves no marks. Presentation includes locally collapsed groups. Check the preview before going live. A connection is required for live sharing. No new environment variables or migrations are needed for presentations.

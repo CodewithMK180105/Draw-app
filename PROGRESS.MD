@@ -1,8 +1,14 @@
 # KeepMyNotes progress
 
-Phase 2.3 advanced collaboration is implemented. The local build runs. Cloudinary upload access is blocked. Live SMTP delivery remains unverified.
+Phase 2.6 presentation and testing is implemented. Previously blocked Cloudinary uploads and live SMTP delivery still need verification.
 
 ## Verification log
+
+- [x] Phase 2.6 production build and lint passed. All 153 pytest cases passed in 124.22 seconds. Ten new cases cover frame rendering, navigation, slide reuse, mobile viewers, late joins, fullscreen, page isolation, roles and laser behavior. Google, Cloudinary and SMTP were simulated.
+
+- [x] Phase 2.5 production build and lint passed. All 143 pytest cases passed in 107.78 seconds. New tests cover revision reconstruction, checkpoint permissions, stale restores, duplicate saves, page isolation, history navigation, offline reconnect and unclean tab closure. Google, Cloudinary and SMTP were simulated.
+
+- [x] Phase 2.4 production build and web lint passed. All 132 pytest cases passed in 115.14 seconds with simulated Google, Cloudinary and SMTP. Chrome exercised PDF page selection and annotation, invalid PDFs, editable cards, LaTeX validation, slash commands and template reuse.
 
 - [x] Phase 2.3 production build and lint passed. All 122 pytest cases passed in 100.04 seconds, including 98 API and 24 browser cases. Google, Cloudinary and SMTP were simulated.
 
@@ -113,18 +119,33 @@ Phase 2.3 advanced collaboration is implemented. The local build runs. Cloudinar
 - [x] Server-side Yjs merging for canvas properties and native text.
 - [ ] Verify delivery with a configured live SMTP sender.
 
-### Remaining Phase 2 work
+### Phase 2.4 advanced note-taking
 
-- [ ] Version history, recovery and offline editing.
-- [ ] PDF annotation, tables, checklists and templates.
-- [ ] Presentation mode and presenter controls.
+- [x] PDF page range import and annotation over locked images.
+- [x] Editable tables, checklists, sticky notes and KaTeX equations.
+- [x] Slash commands, built-in presets, personal templates and reusable Library components.
+- [ ] Confirm PDF image upload and retrieval using live Cloudinary credentials.
+
+### Phase 2.5 data reliability
+
+- [x] Page version history, named checkpoints and board activity.
+- [x] Owner-only restore with a stale-revision guard and a retained previous version.
+- [x] Offline canvas edits and automatic synchronization on reconnect.
+- [x] Browser draft recovery on reopening the page after an unclean close.
+
+### Phase 2.6 presentation and testing
+
+- [x] Frame and section slides, page overview, private preview and live presenter controls.
+- [x] Page-scoped laser pointer, fullscreen and keyboard controls.
+- [x] Animated transitions with reduced-motion support, bounded slide cache and adjacent slide prefetch.
+- [x] API and Chrome regression coverage.
 
 ## Phase 3 — Developer and education tools
 
-- [ ] Mermaid diagrams and LaTeX equations.
+- [x] Mermaid diagrams and LaTeX equations.
 - [ ] Data structures and algorithm animations.
 - [ ] Isolated code execution, test cases and code comparison.
-- [ ] Reusable components, note links and backlinks.
+- [ ] Note links and backlinks.
 
 ## Phase 4 — Advanced features
 

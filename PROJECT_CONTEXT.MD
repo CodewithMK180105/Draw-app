@@ -47,3 +47,21 @@ The public homepage includes an interactive launch board tour and a keyboard-acc
 Object discussions are scoped to a board and page. Signed-in viewers read them. Commenters can start, reply, resolve and reopen discussions while the canvas remains read-only. Owners manage email grants. Editors can also modify the scene. In-app alerts cover new discussions for owners, mentions and replies for participants. The comments button shows the unread count for the open board. Follow mode tracks the center and zoom of one participant on the same page.
 
 The API now stores the verified Google email and display name at login. Only the owner receives the email grant list. SMTP delivery is optional. Automated tests substitute Google, Cloudinary and the mail transport.
+
+## Phase 2.4 advanced note-taking
+
+Insert and slash commands share a searchable catalog of note tools and personal templates. A saved card retains structured fields for editing and plain text for board search. Tables and checklists are interactive in Edit card. The board shows the rendered result. An inserted template belongs to the destination board and is independent of the private original.
+
+PDF annotation uses the existing drawing and collaboration features over locked page images. Import requires working Cloudinary uploads. The original PDF and its text layer are not stored. The canvas Library saves shape components independently of board permissions.
+
+## Phase 2.5 data reliability
+
+Page revisions and named checkpoints are available to owners and editors through History. Only owners can roll back a canvas. The board activity view collects edits and selected collaboration events across pages. It is intended for everyday project tracking.
+
+Offline editing covers canvas changes on an already loaded page. Pending changes and needed local image data remain in the browser until the API acknowledges them. The normal sign-in and board access checks also apply to recovery after a crash. Offline startup and draft recovery across devices are outside this implementation.
+
+## Phase 2.6 presentations
+
+All board participants can preview the current page. Owners and editors can present it live to people on the same page who choose to join. The audience follows slide IDs, so screen sizes can differ. Joining a presentation does not grant edit access. Frames and sections define the deck. A nonempty page without frames becomes a single overview slide. Empty pages show setup instructions.
+
+The presentation overlay leaves canvas edits, selection and history intact. Existing page access and collaboration rules still apply. An ended or disconnected session must be started again. Fullscreen depends on browser support. Reduced-motion preferences disable slide animation.

@@ -1,3 +1,6 @@
+import { storeDraft, forget } from "./drafts";
+import History from "./history";
+import Presentation, { usePresentation } from "./presentation";
 import { Access, Discussion, useFollow } from "./team";
 import Navigation from "./navigation";
 import { orderScene } from "./scene-order";
@@ -17,6 +20,8 @@ import {
 } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import Card, { renderCard } from "./card";
+import { InsertMenu } from "./notes";
+import PdfImport from "./pdf";
 const stamp = (e) => e.version + ":" + e.versionNonce;
 function download(blob, name) {
   const a = document.createElement("a");
@@ -34,7 +39,34 @@ export default function Canvas({
   library,
 }) {
   const { id, key, write, title, links } = board;
+  const [timeline, setTimeline] = useState(false);
+  const [warning, warn] = useState(
+    board.storageError
+      ? "Browser recovery storage unavailable."
+      : board.recovered
+        ? "Recovered unsent edits."
+        : "",
+  );
   const [nav, setNav] = useState(false);
+  const [menu, setMenu] = useState(false),
+    [pdf, setPdf] = useState(null);
+  const fileInput = useRef(null);
+  const [savedComponents] = useState(() => ({
+    current: JSON.stringify(board.components || []),
+  }));
+  const componentQueue = useRef(Promise.resolve());
+  function persistLibrary(items) {
+    const json = JSON.stringify(items);
+    if (savedComponents.current === json) return;
+    savedComponents.current = json;
+    componentQueue.current = componentQueue.current
+      .then(() => request("saveComponents", { items }))
+      .catch((e) => {
+        savedComponents.current = null;
+        setStatus("Library • " + e.message);
+      });
+    return componentQueue.current;
+  }
   const [pages, setPages] = useState(
     board.pages || [{ id: "main", title: "Page 1" }],
   );
@@ -53,6 +85,15 @@ export default function Canvas({
     [status, setStatus] = useState(write ? "Saved" : "View only"),
     [card, setCard] = useState(null),
     [share, setShare] = useState(false);
+  const session = usePresentation(socket, api);
+  const presenting = !!session.mode;
+  function present(mode) {
+    setComments(false);
+    setNav(false);
+    setTimeline(false);
+    follow("");
+    session.setMode(mode);
+  }
   const [people, setPeople] = useState(board.people || []);
   const [following, follow] = useFollow(api, socket, people, board.page);
   const [comments, setComments] = useState(() =>
@@ -69,7 +110,7 @@ export default function Canvas({
       socket.off("presence", setPeople).off("departed", left);
     };
   }, [socket]);
-  const sync = useRef({
+  const [sync] = useState(() => ({
     base: { ...board.scene },
     known: new Map(Object.values(board.scene).map((e) => [e.id, stamp(e)])),
     files: new Set(Object.keys(board.files)),
@@ -77,7 +118,8 @@ export default function Canvas({
     hidden: new Map(),
     folded: new Set(),
     busy: false,
-  }).current;
+    ready: socket.connected && navigator.onLine,
+  }));
   const [initialElements] = useState(() =>
     restoreElements(orderScene(Object.values(board.scene)), null),
   );
@@ -91,13 +133,58 @@ export default function Canvas({
         ? CaptureUpdateAction.IMMEDIATELY
         : CaptureUpdateAction.NEVER,
     });
+  function storageFailure() {
+    warn("Local recovery unavailable. Keep this tab open until saved.");
+  }
+  function batch() {
+    const patch = structuredClone(sync.pending);
+    const base = {},
+      files = [];
+    for (const e of Object.values(patch)) {
+      base[e.id] = sync.inFlight?.[e.id] || sync.base[e.id];
+      if (
+        !e.isDeleted &&
+        e.fileId &&
+        !e.customData?.kmn &&
+        !sync.files.has(e.fileId)
+      ) {
+        const file = api.getFiles()[e.fileId];
+        if (file) files.push(file);
+      }
+    }
+    return { patch, base, files, ...sync.ticket };
+  }
+  function backup() {
+    clearTimeout(sync.backup);
+    sync.backup = null;
+    if (!sync.ticket) return;
+    const draft = batch();
+    storeDraft(board, draft)
+      .then(() => {
+        if (!sync.ready && sync.ticket?.operation === draft.operation)
+          setStatus("Offline · saved locally");
+      })
+      .catch(storageFailure);
+  }
   async function flush() {
-    if (sync.busy || !Object.keys(sync.pending).length) return;
+    if (sync.busy || (!sync.retry && !sync.ticket)) return;
+    if (!sync.ready || !socket.connected || !navigator.onLine) {
+      backup();
+      return;
+    }
     sync.busy = true;
-    const patch = sync.pending;
+    clearTimeout(sync.backup);
+    sync.backup = null;
+    const outgoing = sync.retry || batch();
+    if (!sync.retry) {
+      sync.pending = {};
+      sync.ticket = null;
+    }
+    const { patch, base, operation } = outgoing;
     sync.inFlight = patch;
-    sync.pending = {};
+    setStatus("Saving…");
     try {
+      await storeDraft(board, outgoing).catch(storageFailure);
       for (const e of Object.values(patch)) {
         if (
           !e.customData?.kmn &&
@@ -105,18 +192,18 @@ export default function Canvas({
           !e.isDeleted &&
           !sync.files.has(e.fileId)
         ) {
-          const file = api.getFiles()[e.fileId];
+          const file =
+            api.getFiles()[e.fileId] ||
+            outgoing.files.find((f) => f.id === e.fileId);
           if (!file || file.dataURL.length > 7000000)
             throw Error("Missing image or image over 5 MB");
           await call("upload", { file });
           sync.files.add(e.fileId);
         }
       }
-      const base = Object.fromEntries(
-        Object.keys(patch).map((k) => [k, sync.base[k]]),
-      );
-      const result = await call("save", { patch, base });
+      const result = await call("save", { patch, base, operation });
       const committed = result?.patch || patch;
+      sync.retry = null;
       sync.inFlight = null;
       const reconciled = {};
       for (const [k, e] of Object.entries(committed)) {
@@ -124,14 +211,20 @@ export default function Canvas({
         if (stamp(e) !== stamp(patch[k])) reconciled[k] = e;
       }
       if (Object.keys(reconciled).length) sync.apply?.(id, reconciled);
+      if (board.accountId) forget(operation).catch(storageFailure);
       sync.busy = false;
-      if (Object.keys(sync.pending).length) flush();
-      else setStatus("Saved");
+      if (sync.ticket) flush();
+      else setStatus(sync.ready ? "Saved" : "Offline");
     } catch (e) {
-      sync.inFlight = null;
       sync.busy = false;
-      sync.pending = { ...patch, ...sync.pending };
-      setStatus(e.message + " • Retry");
+      sync.retry = outgoing;
+      setStatus(sync.ready ? e.message + " • Retry" : "Offline · pending");
+      if (
+        sync.ready &&
+        socket.connected &&
+        e.message.includes("Connection lost")
+      )
+        sync.timer = setTimeout(flush, 1500);
     }
   }
   function changed(items) {
@@ -144,7 +237,9 @@ export default function Canvas({
         dirty = true;
       }
     if (dirty) {
-      setStatus("Saving…");
+      sync.ticket ??= { operation: crypto.randomUUID(), created: Date.now() };
+      setStatus(sync.ready ? "Saving…" : "Offline · pending");
+      sync.backup ??= setTimeout(backup, 60);
       clearTimeout(sync.timer);
       sync.timer = setTimeout(flush, 180);
     }
@@ -230,26 +325,44 @@ export default function Canvas({
         }
     }, 3000);
     function connect() {
+      if (!navigator.onLine) return;
       call("open")
         .then((b) => {
+          if (!alive || !navigator.onLine || !socket.connected) return;
+          if (b.write !== write) return location.reload();
+          sync.ready = true;
           if (b.pages) setPages(b.pages);
           patch(id, b.scene);
           Object.values(b.files).forEach((f) => file(id, f));
           flush();
           if (!sync.busy) setStatus(write ? "Saved" : "View only");
         })
-        .catch(() => location.reload());
+        .catch((e) => {
+          if (alive) setStatus(e.message + " • Retry");
+        });
     }
+    sync.connect = connect;
     function offline() {
+      sync.ready = false;
+      backup();
       setStatus("Offline");
     }
+    function online() {
+      if (socket.connected) connect();
+      else socket.connect();
+    }
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
+    if (!navigator.onLine || !socket.connected) offline();
     function guard(e) {
-      if (sync.busy || Object.keys(sync.pending).length) {
+      if (sync.busy || sync.retry || Object.keys(sync.pending).length) {
+        backup();
         e.preventDefault();
         e.returnValue = true;
       }
     }
     window.addEventListener("beforeunload", guard);
+    window.addEventListener("pagehide", backup);
     Object.values(board.files).forEach((f) => file(id, f));
     socket
       .on("patch", patch)
@@ -259,6 +372,11 @@ export default function Canvas({
       .on("disconnect", offline);
     return () => {
       alive = false;
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
+      window.removeEventListener("pagehide", backup);
+      clearTimeout(sync.timer);
+      backup();
       clearInterval(cleanup);
       window.removeEventListener("beforeunload", guard);
       socket
@@ -342,9 +460,68 @@ export default function Canvas({
     };
     img.src = dataURL;
   }
+  useEffect(() => {
+    if (!write || !api || card || menu || share || pdf || presenting) return;
+    function slash(e) {
+      if (
+        e.key !== "/" ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey ||
+        e.target.closest?.(
+          "input,textarea,select,[contenteditable=true],[role=dialog]",
+        )
+      )
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      setMenu(true);
+    }
+    window.addEventListener("keydown", slash, true);
+    return () => window.removeEventListener("keydown", slash, true);
+  }, [write, api, card, menu, share, pdf, presenting]);
+  async function insertPages(images, progress) {
+    const { width, height, scrollX, scrollY, zoom } = api.getAppState();
+    const x = width / 2 / zoom.value - scrollX;
+    let y = height / 2 / zoom.value - scrollY - images[0].height / 2;
+    const pages = [];
+    const files = [];
+    for (const image of images) {
+      progress("Uploading page " + image.page);
+      const file = {
+        id: crypto.randomUUID(),
+        mimeType: "image/jpeg",
+        created: Date.now(),
+        dataURL: image.dataURL,
+      };
+      await call("upload", { file });
+      sync.files.add(file.id);
+      files.push(file);
+      pages.push({
+        type: "image",
+        fileId: file.id,
+        status: "saved",
+        locked: true,
+        x: x - image.width / 2,
+        y,
+        width: image.width,
+        height: image.height,
+        customData: { pdfPage: image.page, pdfName: pdf.name },
+      });
+      y += image.height + 40;
+    }
+    api.addFiles(files);
+    const added = convertToExcalidrawElements(pages);
+    update([...elements(), ...added], true);
+    api.scrollToContent(added[0], { fitToContent: true });
+  }
   async function openFile(f) {
     if (!f) return;
     try {
+      if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") {
+        setPdf(f);
+        return;
+      }
       if (f.name.endsWith(".kmn")) {
         if (sync.folded.size)
           throw Error("Expand groups before replacing the page.");
@@ -390,7 +567,7 @@ export default function Canvas({
       (x) => api.getAppState().selectedElementIds[x.id] && x.customData?.kmn,
     );
     if (e) setCard({ ...e.customData.kmn, id: e.id });
-    else alert("Select a note, Markdown or code card first.");
+    else alert("Select an editable card first.");
   }
   const bookmark = board.pages?.find((p) => p.id === board.page)?.navigation?.[
     new URLSearchParams(location.search).get("bookmark")
@@ -411,10 +588,10 @@ export default function Canvas({
   }, [api, bookmark]);
   return (
     <>
-      <header className="bar">
+      <header className="bar" inert={presenting}>
         <button
           onClick={() => {
-            if (!sync.busy && !Object.keys(sync.pending).length)
+            if (!sync.busy && !sync.retry && !Object.keys(sync.pending).length)
               location.assign("/boards");
             else alert("Wait for changes to save.");
           }}
@@ -425,18 +602,22 @@ export default function Canvas({
         <button
           className="saveState"
           disabled={!status.includes("Retry")}
-          onClick={flush}
+          onClick={() => (sync.ready ? flush() : sync.connect?.())}
         >
           {status === "Saved" && <Icon name="check" size={15} />}
           {status === "Saving…" ? <Loader label="Saving" /> : status}
         </button>
         <span />
         <div className="boardTools">
+          <button disabled={!api} onClick={() => present("preview")}>
+            <Icon name="play" size={14} /> Present
+          </button>
           <button
             aria-label="Pages and contents"
             className="pageTrigger"
             aria-expanded={nav}
             onClick={() => {
+              setTimeline(false);
               setComments(false);
               setNav(!nav);
             }}
@@ -444,10 +625,22 @@ export default function Canvas({
             <Icon name="diagram" />
             {pages.find((p) => p.id === board.page)?.title || "Pages"}
           </button>
+          {write && (
+            <button
+              onClick={() => {
+                setComments(false);
+                setNav(false);
+                setTimeline(!timeline);
+              }}
+            >
+              History
+            </button>
+          )}
           <Discussion
             {...{ board, call, api, socket, sync }}
             open={comments}
             show={(v) => {
+              setTimeline(false);
               setNav(false);
               setComments(v);
             }}
@@ -457,6 +650,13 @@ export default function Canvas({
           )}
           {write && (
             <>
+              <button
+                disabled={!api}
+                onClick={() => setMenu(true)}
+                aria-label="Insert tools and templates"
+              >
+                + Insert /
+              </button>
               <button onClick={() => setCard({ lang: "Note" })}>
                 <Icon name="note" /> Note
               </button>
@@ -472,9 +672,10 @@ export default function Canvas({
               <label className="pick">
                 <Icon name="upload" /> Import
                 <input
+                  ref={fileInput}
                   hidden
                   type="file"
-                  accept=".kmn,.md,.markdown,.cpp,.cc,.hpp,.h,.java,.py,.go,.js,.mjs,.cjs"
+                  accept=".pdf,.kmn,.md,.markdown,.cpp,.cc,.hpp,.h,.java,.py,.go,.js,.mjs,.cjs"
                   onChange={(e) => {
                     openFile(e.target.files[0]);
                     e.target.value = "";
@@ -506,13 +707,35 @@ export default function Canvas({
           <Icon name="people" /> Collaborate · {people.length}
         </button>
       </header>
+      {warning && (
+        <button className="recoveryNotice" onClick={() => warn("")}>
+          {warning} ×
+        </button>
+      )}
+      {timeline && (
+        <History
+          {...{ call, board, sync, pages }}
+          close={() => setTimeline(false)}
+        />
+      )}
       {nav && api && (
         <Navigation
           {...{ api, board, pages, library, call, sync, update, allElements }}
           close={() => setNav(false)}
         />
       )}
-      <div className="stage">
+      {api &&
+        !presenting &&
+        session.active &&
+        session.active.id !== socket.id && (
+          <button className="joinShow" onClick={() => present("watch")}>
+            Join {session.active.name}’s presentation
+          </button>
+        )}
+      {api && presenting && (
+        <Presentation {...{ api, socket, board, session, allElements }} />
+      )}
+      <div className="stage" inert={presenting}>
         {(!api || exporting) && (
           <div className="waitScreen">
             <Loader label={exporting ? "Preparing export" : "Opening canvas"} />
@@ -521,11 +744,13 @@ export default function Canvas({
         <Excalidraw
           excalidrawAPI={setApi}
           theme={dark ? "dark" : "light"}
-          viewModeEnabled={!write}
+          viewModeEnabled={!write || presenting}
           initialData={{
             elements: initialElements,
+            libraryItems: board.components || [],
             scrollToContent: !bookmark,
           }}
+          onLibraryChange={persistLibrary}
           onChange={changed}
           onPointerUpdate={({ pointer }) =>
             socket.volatile.emit("cursor", {
@@ -536,8 +761,24 @@ export default function Canvas({
           }
         />
       </div>
+      {menu && (
+        <InsertMenu
+          request={request}
+          choose={setCard}
+          close={() => setMenu(false)}
+          pdf={() => fileInput.current?.click()}
+        />
+      )}
+      {pdf && (
+        <PdfImport file={pdf} close={() => setPdf(null)} insert={insertPages} />
+      )}
       {card && (
-        <Card initial={card} close={() => setCard(null)} insert={insert} />
+        <Card
+          request={request}
+          initial={card}
+          close={() => setCard(null)}
+          insert={insert}
+        />
       )}
       {share && (
         <div className="veil">

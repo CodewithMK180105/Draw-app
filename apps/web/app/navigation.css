@@ -213,3 +213,50 @@
     top: 112px;
   }
 }
+
+.km .timeline {
+  width: min(370px, calc(100vw - 34px));
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.km .timeline [aria-pressed="true"],
+.km .timeline form button,
+.km .timeline .restoreConfirm button:last-child {
+  background: var(--gold);
+  color: #351832;
+}
+.timeline form {
+  display: grid;
+  gap: 8px;
+  padding: 16px 0;
+}
+.timeline input {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.revision {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.timeline .revision small {
+  display: block;
+  font-size: 11px;
+  color: inherit;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+.timeline .restoreConfirm {
+  margin: 12px 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+.km .recoveryNotice {
+  position: fixed;
+  left: 50%;
+  bottom: 60px;
+  transform: translateX(-50%);
+  z-index: 50;
+  box-shadow: 0 5px 30px #34163330;
+}

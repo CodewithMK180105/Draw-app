@@ -259,7 +259,9 @@ export function Discussion({ board, call, api, socket, open, show, sync }) {
                     onClick={async () => {
                       if (
                         a.page !== board.page &&
-                        (sync.busy || Object.keys(sync.pending).length)
+                        (sync.busy ||
+                          sync.retry ||
+                          Object.keys(sync.pending).length)
                       )
                         return setError("Wait for your edits to save.");
                       if (!(await save("readAlert", { alert: a.id }))) return;

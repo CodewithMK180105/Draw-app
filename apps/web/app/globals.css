@@ -339,3 +339,130 @@ body {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+
+.insertMenu,
+.pdfImport {
+  width: min(460px, 84vw);
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.km .insertMenu .row,
+.insertLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.km .insertMenu input {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 10px 0 14px;
+}
+.km .insertLine button:first-child {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  gap: 10px;
+  text-align: left;
+  border: 0;
+  background: var(--bg);
+}
+.km .insertLine button:first-child:hover {
+  background: #ffe49f;
+  color: #351832;
+}
+.km .insertLine small {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: inherit;
+  opacity: 0.75;
+}
+.pdfImport .row {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+.pdfImport input {
+  max-width: 84px;
+}
+.preview.Sticky {
+  width: 260px;
+  min-height: 180px;
+  max-width: 100%;
+  box-sizing: border-box;
+  line-height: 1.5;
+  border-radius: 4px 4px 24px 4px;
+  background-image: linear-gradient(#ffffff40 30px, transparent 30px);
+  padding-top: 42px;
+}
+.preview.Checklist,
+.preview.Equation,
+.preview.Table {
+  width: max-content;
+  min-width: 180px;
+  max-width: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  border-radius: 12px;
+}
+.taskList > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.taskList input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #714169;
+}
+.taskList input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 0;
+}
+.taskDone span:last-child,
+.taskDone input:last-of-type {
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+.preview .taskList small {
+  color: #604666;
+  font-size: 12px;
+}
+.gridNote {
+  overflow: auto;
+  max-height: 40vh;
+}
+.preview .gridNote {
+  overflow: visible;
+  max-height: none;
+}
+.gridNote table {
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+.gridNote input {
+  min-width: 128px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.preview .gridNote td {
+  min-width: 90px;
+  max-width: 320px;
+  white-space: pre-wrap;
+  padding: 10px;
+}
+.preview .gridNote tr:first-child {
+  background: #eee3fd;
+  font-weight: bold;
+}
+.preview .gridNote tr:nth-child(even) {
+  background: #f6f7fa;
+}
+.cardEditor .preview.Equation .katex-display {
+  margin: 0;
+}

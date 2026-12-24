@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS km_library (
 CREATE INDEX IF NOT EXISTS km_library_board ON km_library(board);
 ALTER TABLE km_google_accounts ADD COLUMN IF NOT EXISTS email text;
 ALTER TABLE km_google_accounts ADD COLUMN IF NOT EXISTS display_name text;
+ALTER TABLE km_google_accounts ADD COLUMN IF NOT EXISTS components jsonb NOT NULL DEFAULT '[]';
 CREATE TABLE IF NOT EXISTS km_grants (
  board uuid REFERENCES km_boards(id) ON DELETE CASCADE, email text,
  permission text NOT NULL CHECK(permission IN ('viewer','commenter','editor')),
@@ -45,6 +46,11 @@ CREATE TABLE IF NOT EXISTS km_alerts (
  post uuid NOT NULL REFERENCES km_posts(id) ON DELETE CASCADE, reason text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS km_inbox ON km_alerts(member);
+CREATE TABLE IF NOT EXISTS km_templates (
+ id uuid PRIMARY KEY, member uuid NOT NULL REFERENCES km_google_accounts(id) ON DELETE CASCADE,
+ title text NOT NULL, card jsonb NOT NULL
+);
+CREATE INDEX IF NOT EXISTS km_template_owner ON km_templates(member);
 CREATE INDEX IF NOT EXISTS km_board_owner ON km_boards(owner,updated DESC);
 ALTER TABLE km_boards ADD COLUMN IF NOT EXISTS page_title text NOT NULL DEFAULT 'Page 1';
 ALTER TABLE km_boards ADD COLUMN IF NOT EXISTS navigation jsonb NOT NULL DEFAULT '{}';
@@ -54,3 +60,15 @@ CREATE TABLE IF NOT EXISTS km_pages (
  scene jsonb NOT NULL DEFAULT '{}', navigation jsonb NOT NULL DEFAULT '{}',
  PRIMARY KEY(board,id)
 );
+ALTER TABLE km_boards ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 0;
+ALTER TABLE km_pages ADD COLUMN IF NOT EXISTS revision bigint NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS km_versions (
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ board uuid NOT NULL REFERENCES km_boards(id) ON DELETE CASCADE,
+ page text NOT NULL, revision bigint NOT NULL, actor uuid NOT NULL,
+ kind text NOT NULL, title text, payload jsonb, snapshot boolean NOT NULL DEFAULT false,
+ operation uuid, created timestamptz NOT NULL DEFAULT clock_timestamp(),
+ UNIQUE(board,page,actor,operation)
+);
+CREATE INDEX IF NOT EXISTS km_timeline ON km_versions(board,page,revision DESC,id DESC);
+CREATE INDEX IF NOT EXISTS km_activity ON km_versions(board,id DESC);

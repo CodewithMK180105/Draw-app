@@ -38,7 +38,13 @@ try {
       if (raw.startsWith("40")) return ws.send('40{"sid":"fixture"}');
       const match = /^42(\d+)(.*)$/.exec(raw);
       if (!match) return;
-      const [, { action, data }] = JSON.parse(match[2]);
+      const [event, payload] = JSON.parse(match[2]);
+      if (event === "presentation") {
+        const active = payload ? { id: "fixture", name: "Tester", slide: payload } : null;
+        return ws.send("43" + match[1] + JSON.stringify([{ active }]));
+      }
+      if (event !== "request") return;
+      const { action, data } = payload;
       let value;
       if (action === "config") value = { clientId: "fake" };
       if (action === "google") value = "test";

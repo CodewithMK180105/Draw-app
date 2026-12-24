@@ -37,7 +37,9 @@ function Overview({ items, api }) {
     h = Math.max(1, Math.max(high - scrollY, d) - y);
   function pan(e) {
     if (drag.current?.id !== e.pointerId) return;
-    const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(drag.current.inverse);
+    const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+      drag.current.inverse,
+    );
     focus(api, { x: point.x, y: point.y, zoom: zoom.value });
   }
   return (
@@ -48,12 +50,17 @@ function Overview({ items, api }) {
         if (!e.isPrimary || e.button !== 0) return;
         const map = e.currentTarget;
         // Keep a fixed coordinate system while the viewport changes the viewBox.
-        drag.current = { id: e.pointerId, inverse: map.getScreenCTM().inverse() };
+        drag.current = {
+          id: e.pointerId,
+          inverse: map.getScreenCTM().inverse(),
+        };
         map.setPointerCapture(e.pointerId);
         pan(e);
       }}
       onPointerMove={pan}
-      onLostPointerCapture={() => { drag.current = null; }}
+      onLostPointerCapture={() => {
+        drag.current = null;
+      }}
       aria-description="Click or drag to navigate. Use arrow keys to pan."
       aria-label="Minimap"
       role="application"
@@ -154,7 +161,7 @@ export default function Navigation({
   }
   const destinations = library.filter((b) => b.id !== board.id);
   function safe() {
-    if (sync.busy || Object.keys(sync.pending).length) {
+    if (sync.busy || sync.retry || Object.keys(sync.pending).length) {
       setError("Wait for the current page to save.");
       return false;
     }
@@ -203,19 +210,17 @@ export default function Navigation({
         throw Error("Select at least two objects on the canvas first.");
       const group = crypto.randomUUID();
       update(
-        api
-          .getSceneElementsIncludingDeleted()
-          .map((e) =>
-            selection.includes(e)
-              ? newElementWith(e, {
-                  groupIds: [...e.groupIds, group],
-                  customData: {
-                    ...e.customData,
-                    groupNames: { ...e.customData?.groupNames, [group]: title },
-                  },
-                })
-              : e,
-          ),
+        api.getSceneElementsIncludingDeleted().map((e) =>
+          selection.includes(e)
+            ? newElementWith(e, {
+                groupIds: [...e.groupIds, group],
+                customData: {
+                  ...e.customData,
+                  groupNames: { ...e.customData?.groupNames, [group]: title },
+                },
+              })
+            : e,
+        ),
         true,
       );
       return;
@@ -402,8 +407,7 @@ export default function Navigation({
                           history.replaceState(null, "", url);
                           focus(api, v);
                           if (innerWidth < 720) close();
-                        }
-                        else jump(p.id, id);
+                        } else jump(p.id, id);
                       }}
                     >
                       {link ? "↗ " : "⌖ "}

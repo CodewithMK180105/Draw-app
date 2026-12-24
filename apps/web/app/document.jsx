@@ -96,15 +96,23 @@ export async function snapshot(node) {
   await Promise.all(
     Array.from(node.querySelectorAll("img"), (img) => img.decode()),
   );
+  const math = !!node.querySelector(".katex");
+  if (math) {
+    node.getBoundingClientRect();
+    await document.fonts.ready;
+  }
+  const width = Math.max(node.offsetWidth, node.scrollWidth);
   const scale = Math.min(
     1,
-    14000 / Math.max(node.offsetWidth, node.scrollHeight),
+    14000 / Math.max(width, node.scrollHeight),
+    Math.sqrt(32000000 / (width * node.scrollHeight)),
   );
   const png = await toPng(node, {
+    width,
     height: node.scrollHeight,
     style: { maxHeight: "none", overflow: "visible" },
     pixelRatio: scale,
-    skipFonts: true,
+    skipFonts: !math,
   });
   if (png === "data:,") throw Error("The preview could not be rendered.");
   return png;
