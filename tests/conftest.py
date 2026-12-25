@@ -19,7 +19,7 @@ def api():
         port = sock.getsockname()[1]
     proc = subprocess.Popen(
         ["node", "apps/http-backend/test-api.mjs"], cwd=ROOT,
-        env={**os.environ, "API_HOST":"127.0.0.1", "API_PORT": str(port), "WEB_ORIGIN": WEB},
+        env={**os.environ, "API_HOST": "127.0.0.1", "PORT": str(port), "API_PORT": "0", "WEB_ORIGIN": WEB},
     )
     try:
         for _ in range(300):

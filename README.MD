@@ -191,8 +191,9 @@ Use [.env.example](.env.example) as the starting point. Keep credentials out of 
 | `CLOUDINARY_API_SECRET` | Yes | Private Cloudinary secret |
 | `GOOGLE_CLIENT_ID` | For sign-in | OAuth Web client ID ending in `.apps.googleusercontent.com` |
 | `WEB_ORIGIN` | Optional | Allowed web origin. Defaults to `http://localhost:3000`. |
-| `API_PORT` | Optional | Socket.IO port. Defaults to `3001`. |
-| `API_HOST` | Optional | Bind address. Use `127.0.0.1` to restrict the API to local IPv4 connections. |
+| `PORT` | Optional | Hosting platform port for HTTP and Socket.IO. On Render, leave this platform-managed and set Health Check Path to `/health`. |
+| `API_PORT` | Optional | Used when `PORT` is unset. Defaults to `3001`. |
+| `API_HOST` | Optional | Defaults to `0.0.0.0`. Use `127.0.0.1` only for local IPv4 connections. |
 | `SMTP_URL` | For email | Authenticated SMTP connection URL. URL-encode special characters in credentials. |
 | `MAIL_FROM` | For email | Sender identity authorized by the mail provider |
 

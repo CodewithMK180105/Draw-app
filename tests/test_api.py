@@ -1,5 +1,17 @@
 from queue import Queue
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 import pytest
+
+
+def test_http_probes(api):
+    for method in ("GET", "HEAD"):
+        with urlopen(Request(api + "/health", method=method), timeout=3) as response:
+            assert response.status == 200
+            assert response.read() == (b"OK" if method == "GET" else b"")
+    with pytest.raises(HTTPError) as error:
+        urlopen(api + "/unknown", timeout=3)
+    assert error.value.code == 404
 
 
 @pytest.mark.parametrize("action", ["guest", "signin", "signup", "list", "create", "open", "save", "upload", "delete", "revoke"])

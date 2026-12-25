@@ -39,15 +39,20 @@ await pool.query(
   readFileSync(new URL("./schema.sql", import.meta.url), "utf8"),
 );
 const origin = env.WEB_ORIGIN || "http://localhost:3000";
-const port = Number(env.API_PORT || 3001);
-const http = createServer();
+const port = Number(env.PORT || env.API_PORT || 3001);
+const host = env.API_HOST || "0.0.0.0";
+const http = createServer((req, res) => {
+  const healthy = req.url === "/health" && ["GET", "HEAD"].includes(req.method);
+  res.writeHead(healthy ? 200 : 404, { "Content-Type": "text/plain" });
+  res.end(healthy ? "OK" : "Not found");
+});
 const io = new Server(http, {
   cors: { origin },
   allowRequest: (req, done) => done(null, req.headers.origin === origin),
   maxHttpBufferSize: 8000000,
 });
-http.listen(port, env.API_HOST, () =>
-  console.log("KeepMyNotes API listening on " + port),
+http.listen(port, host, () =>
+  console.log(`KeepMyNotes API listening on ${host}:${port}`),
 );
 
 const attempts = new Map();
