@@ -260,3 +260,34 @@
   z-index: 50;
   box-shadow: 0 5px 30px #34163330;
 }
+.km .discussions {
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 24px));
+}
+.km .discussions form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.km .discussions form textarea {
+  background: var(--paper);
+  min-height: 110px;
+}
+.km .discussions form .choice {
+  margin: 0;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+.km .discussions form .choice span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.km .discussions form .navLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.km .discussions form .primary {
+  white-space: nowrap;
+  min-width: 70px;
+  padding: 10px 16px;
+}

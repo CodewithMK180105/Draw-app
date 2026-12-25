@@ -803,7 +803,6 @@ body {
   color: var(--ink, #351832);
 }
 .stage .waitScreen {
-  inset: 65px 0 0;
   background: color-mix(in srgb, var(--bg) 90%, transparent);
 }
 .busy {

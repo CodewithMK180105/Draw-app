@@ -1,4 +1,8 @@
 const paths = {
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+  table: "M3 4h18v16H3z M3 10h18 M10 10v10",
+  equation: "M19 6V3H5l9 9-9 9h14v-3",
+  sticky: "M3 3h18v11l-7 7H3z M14 21v-7h7",
   note: "M5 3h14v12l-6 6H5z M13 21v-6h6 M8 8h8 M8 12h4",
   code: "M7 6l-6 6 6 6 M17 6l6 6-6 6 M14 3l-4 18",
   people:

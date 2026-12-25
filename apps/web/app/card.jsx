@@ -382,7 +382,17 @@ export default function Card({ initial, close, insert, renderOnly, request }) {
             onChange={(e) => field("text", e.target.value)}
           />
         )}
-        {code ? <div className="capture">{content}</div> : content}
+        {code || lang === "Note" || (!text.trim() && !types[lang]) ? (
+          <div
+            className="capture"
+            aria-hidden="true"
+            style={code ? undefined : { width: "min(700px, 75vw)" }}
+          >
+            {content}
+          </div>
+        ) : (
+          content
+        )}
       </section>
     </div>
   );

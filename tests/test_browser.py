@@ -516,6 +516,42 @@ def test_live_discussions_and_follow(visitor, board):
     other.get_by_text("Stop following").click()
 
 
+def test_editor_panel_layout(visitor):
+    page = open_editor(visitor)
+    for dark in (False, True):
+        if dark:
+            page.get_by_role("button", name="Switch to dark mode").click()
+            expect(page.locator(".km.night").first).to_be_visible()
+        page.get_by_role("button", name=re.compile("Collaborate")).click()
+        email = page.get_by_label("Google email")
+        expect(email).to_be_visible()
+        assert email.evaluate("el => parseFloat(getComputedStyle(el).borderRadius)") > 0
+        panel = page.locator(".sharePanel")
+        reset = panel.get_by_text("Reset links")
+        close = panel.get_by_text("Close", exact=True)
+        box = reset.bounding_box()
+        assert close.bounding_box()["x"] >= box["x"] + box["width"] + 8
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert panel.evaluate("el => el.scrollWidth <= el.clientWidth")
+        close.click()
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.get_by_role("button", name="Comments").click()
+        expect(page.get_by_label("Message", exact=True)).to_be_visible()
+        expect(page.locator(".discussions form .primary")).to_have_css("white-space", "nowrap")
+        page.get_by_label("Close comments").click()
+        page.keyboard.press("/")
+        field = page.get_by_label("Slash command")
+        field.fill("Note")
+        page.locator(".insertLine").get_by_text("Note", exact=True).click()
+        page.locator(".cardEditor textarea").fill("Meeting notes")
+        expect(page.locator(".cardEditor .preview")).not_to_be_in_viewport()
+        size = page.get_by_label("Size", exact=True)
+        size.fill("20")
+        size.press("ArrowUp")
+        expect(size).to_have_value("21")
+        save_note(page)
+
+
 def test_invitation_ui(visitor):
     page = open_editor(visitor)
     page.get_by_role("button", name=re.compile("Collaborate")).click()

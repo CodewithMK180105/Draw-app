@@ -354,32 +354,147 @@ body {
   gap: 6px;
   margin-bottom: 6px;
 }
-.km .insertMenu input {
-  width: 100%;
+.km .veil :is(.insertMenu, .sharePanel) {
   box-sizing: border-box;
-  margin: 10px 0 14px;
+  max-width: calc(100vw - 24px);
+  padding: clamp(16px, 3vw, 24px);
+}
+.km .veil .sharePanel {
+  width: 660px;
+  overflow-wrap: anywhere;
+}
+.sharePanel h2 {
+  margin-top: 0;
+}
+.sharePanel .invite input {
+  min-width: 0;
+}
+.shareActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: flex-end;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.km .directAccess input,
+.km .insertSearch input,
+.km .discussions form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  min-width: 0;
+}
+.km
+  :is(
+    .directAccess input,
+    .insertSearch input,
+    .discussions textarea,
+    .cardEditor textarea,
+    .cardEditor input[type="number"]
+  ):focus {
+  border-color: #e59b13;
+  outline: 3px solid #ffbf3738;
+  outline-offset: 1px;
+}
+.km
+  :is(
+    .directAccess input,
+    .insertSearch input,
+    .discussions textarea,
+    .cardEditor textarea
+  )::placeholder {
+  color: color-mix(in srgb, var(--ink) 65%, transparent);
+}
+.km .insertMenu {
+  display: flex;
+  flex-direction: column;
+  width: 480px;
+}
+.insertMenu .row b {
+  font-size: 21px;
+}
+.insertSearch {
+  position: relative;
+  margin: 10px 3px;
+}
+.insertSearch svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  opacity: 0.7;
+}
+.km .insertSearch input {
+  padding-left: 42px;
+}
+.insertResults {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 4px;
+}
+.insertResults h3 {
+  margin: 16px 10px 8px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.insertResults .insertLine {
+  margin-bottom: 3px;
 }
 .km .insertLine button:first-child {
   flex: 1;
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
   white-space: normal;
   overflow-wrap: anywhere;
-  gap: 10px;
+  gap: 13px;
   text-align: left;
   border: 0;
-  background: var(--bg);
+  background: transparent;
+  padding: 10px 12px;
 }
-.km .insertLine button:first-child:hover {
+.insertLine svg {
+  flex: none;
+}
+.km .insertLine button:first-child:is(:hover, :focus-visible) {
   background: #ffe49f;
   color: #351832;
 }
-.km .insertLine small {
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: inherit;
-  opacity: 0.75;
+.km input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.km input[type="number"]::-webkit-inner-spin-button,
+.km input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .km .directAccess form input,
+  .directAccess .navLine > span {
+    flex-basis: 100%;
+  }
+  .sharePanel .invite {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .sharePanel .invite input {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
 }
 .pdfImport .row {
   display: flex;

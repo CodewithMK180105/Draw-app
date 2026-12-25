@@ -6,7 +6,11 @@ import { Loader } from "../../loader";
 
 const Canvas = dynamic(() => import("../../canvas"), {
   ssr: false,
-  loading: () => <Loader label="Loading editor" />,
+  loading: () => (
+    <div className="waitScreen">
+      <Loader label="Loading editor" />
+    </div>
+  ),
 });
 
 export default function Board() {

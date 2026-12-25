@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { Loader } from "./loader";
+import { Icon } from "./brand";
 
 export const types = {
   Sticky: "Sticky note",
@@ -265,23 +266,29 @@ export function InsertMenu({ request, choose, close, pdf }) {
       .then(save)
       .catch((e) => fail(e.message));
   }, [request]);
-  const commands = [
-    ...Object.entries({
-      ...types,
-      Note: "Note",
-      Markdown: "Markdown",
-      javascript: "Code",
-    }).map(([lang, title]) => ({ title, card: asCard({ text: "" }, lang) })),
-    { title: "PDF", pdf: true },
-    ...presets,
-    ...(saved || []),
-  ].filter(
-    (v) =>
-      v.title.toLowerCase().includes(query.replace("/", "").toLowerCase()) ||
-      v.card?.lang
-        .toLowerCase()
-        .startsWith(query.replace("/", "").toLowerCase()),
-  );
+  const filter = query.replace("/", "").trim().toLowerCase();
+  const groups = Object.entries({
+    Tools: [
+      ...Object.entries({
+        ...types,
+        Note: "Note",
+        Markdown: "Markdown",
+        javascript: "Code",
+      }).map(([lang, title]) => ({ title, card: asCard({ text: "" }, lang) })),
+      { title: "PDF", pdf: true },
+    ],
+    Templates: presets,
+    Personal: saved || [],
+  })
+    .map(([label, items]) => ({
+      label,
+      items: items.filter(
+        (v) =>
+          v.title.toLowerCase().includes(filter) ||
+          v.card?.lang.toLowerCase().startsWith(filter),
+      ),
+    }))
+    .filter((group) => group.items.length);
   function run(cmd) {
     if (cmd.pdf) pdf();
     else choose(cmd.card);
@@ -302,44 +309,65 @@ export function InsertMenu({ request, choose, close, pdf }) {
           <b>Insert</b>
           <button onClick={close}>Close</button>
         </div>
-        <input
-          autoFocus
-          aria-label="Slash command"
-          placeholder="/ Search tools and templates"
-          value={query}
-          onChange={(e) => search(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && commands.length) run(commands[0]);
-          }}
-        />
-        {commands.map((c) => (
-          <div className="insertLine" key={c.id || c.title}>
-            <button onClick={() => run(c)}>
-              {c.title}
-              <small>
-                {c.id ? "Personal" : presets.includes(c) ? "Template" : "Tool"}
-              </small>
-            </button>
-            {c.id && (
-              <button
-                aria-label={"Delete " + c.title}
-                onClick={async () => {
-                  try {
-                    await request("deleteTemplate", { id: c.id });
-                    save(saved.filter((v) => v.id !== c.id));
-                  } catch (e) {
-                    fail(e.message);
-                  }
-                }}
-              >
-                ×
-              </button>
-            )}
-          </div>
-        ))}
-        {!saved && !error && <Loader label="Loading templates" />}
-        {!commands.length && saved && <p>No matching items.</p>}
-        {error && <p role="alert">{error}</p>}
+        <div className="insertSearch">
+          <Icon name="search" />
+          <input
+            autoFocus
+            aria-label="Slash command"
+            placeholder="Search tools and templates"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && groups.length) run(groups[0].items[0]);
+            }}
+          />
+        </div>
+        <div className="insertResults">
+          {groups.map(({ label, items }) => (
+            <div key={label}>
+              <h3>{label}</h3>
+              {items.map((c) => (
+                <div className="insertLine" key={c.id || c.title}>
+                  <button onClick={() => run(c)}>
+                    <Icon
+                      name={
+                        c.pdf
+                          ? "upload"
+                          : {
+                              Checklist: "check",
+                              javascript: "code",
+                              Sticky: "sticky",
+                              Table: "table",
+                              Equation: "equation",
+                              Markdown: "markdown",
+                            }[c.card?.lang] || "note"
+                      }
+                    />
+                    {c.title}
+                  </button>
+                  {c.id && (
+                    <button
+                      aria-label={"Delete " + c.title}
+                      onClick={async () => {
+                        try {
+                          await request("deleteTemplate", { id: c.id });
+                          save(saved.filter((v) => v.id !== c.id));
+                        } catch (e) {
+                          fail(e.message);
+                        }
+                      }}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          ))}
+          {!saved && !error && <Loader label="Loading templates" />}
+          {!groups.length && saved && <p>No matching items.</p>}
+          {error && <p role="alert">{error}</p>}
+        </div>
       </section>
     </div>
   );

@@ -782,7 +782,11 @@ export default function Canvas({
       )}
       {share && (
         <div className="veil">
-          <section>
+          <section
+            className="sharePanel"
+            role="dialog"
+            aria-label="Collaborate"
+          >
             <h2>Collaborate</h2>
             <p>
               Online now ·{" "}
@@ -845,11 +849,6 @@ export default function Canvas({
                 {copy === "manual" && (
                   <p>Select the link and copy it manually.</p>
                 )}
-                <button
-                  onClick={() => (reset ? call("revoke") : setReset(true))}
-                >
-                  {reset ? "Confirm reset of both links" : "Reset links"}
-                </button>
               </>
             ) : (
               <p>
@@ -861,7 +860,18 @@ export default function Canvas({
                 Ask the owner for invitation links.
               </p>
             )}
-            <button onClick={() => setShare(false)}>Close</button>
+            <div className="shareActions">
+              {links && (
+                <button
+                  onClick={() => (reset ? call("revoke") : setReset(true))}
+                >
+                  {reset ? "Confirm reset of both links" : "Reset links"}
+                </button>
+              )}
+              <button className="primary" onClick={() => setShare(false)}>
+                Close
+              </button>
+            </div>
           </section>
         </div>
       )}
